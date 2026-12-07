@@ -20,7 +20,7 @@ fn assert_sum(a: &[u64], b: &[u64], expected: &[u64]) {
 fn zero_plus_zero() {
     assert_sum(&[], &[], &[]);
     assert_sum(&[0], &[0, 0], &[]);
-    let z = BigNum::zero(256);
+    let z = BigNum::zero_with_capacity(256);
     assert!((&z + &z).limbs.is_empty());
 }
 
@@ -109,7 +109,14 @@ fn next(state: &mut u64) -> u64 {
 #[test]
 fn matches_u128_reference() {
     let mut s = 0x9E37_79B9_7F4A_7C15;
-    let edge = [0u128, 1, u64::MAX as u128, 1 << 64, u128::MAX - 1, u128::MAX];
+    let edge = [
+        0u128,
+        1,
+        u64::MAX as u128,
+        1 << 64,
+        u128::MAX - 1,
+        u128::MAX,
+    ];
     let mut values: Vec<u128> = edge.to_vec();
     for _ in 0..2000 {
         let hi = next(&mut s) as u128;
@@ -124,3 +131,245 @@ fn matches_u128_reference() {
         assert_eq!(got.limbs, expected.limbs, "{:#x} + {:#x}", a, b);
     }
 }
+ 
+// ---- Adapt these two items to your API ----------------------------------
+ 
+/// How to get the bits iterator of a BigNum.
+fn iter_of(n: &BigNum) -> impl BitsIterator + '_ {
+    n.bits_iter()
+}
+ 
+/// true: the iterator yields the least significant bit first.
+/// false: it yields the most significant bit first.
+const LSB_FIRST: bool = true;
+ 
+// ---- Helpers --------------------------------------------------------------
+
+ 
+/// Reference model: the effective bits of `limbs` (no leading zeros),
+/// in the iterator's order.
+fn expected_bits(limbs: &[u64]) -> Vec<bool> {
+    let mut v: Vec<bool> = limbs
+        .iter()
+        .flat_map(|&l| (0..LIMB_SIZE_BITS).map(move |i| (l >> i) & 1 == 1))
+        .collect();
+    while v.last() == Some(&false) {
+        v.pop();
+    }
+    if !LSB_FIRST {
+        v.reverse();
+    }
+    v
+}
+ 
+/// Checks every Iterator / DoubleEndedIterator / ExactSizeIterator
+/// contract against `expected`. `make` must build a fresh iterator.
+fn check_contract<I, F>(make: F, expected: &[bool])
+where
+    I: BitsIterator,
+    F: Fn() -> I,
+{
+    let n = expected.len();
+ 
+    // forward order
+    assert_eq!(make().collect::<Vec<_>>(), expected, "forward");
+ 
+    // backward order
+    let mut rev = expected.to_vec();
+    rev.reverse();
+    assert_eq!(make().rev().collect::<Vec<_>>(), rev, "rev");
+ 
+    // len and size_hint stay exact while consuming from the front
+    let mut it = make();
+    for i in 0..=n {
+        assert_eq!(it.len(), n - i, "len after {} next()", i);
+        assert_eq!(it.size_hint(), (n - i, Some(n - i)), "size_hint after {} next()", i);
+        it.next();
+    }
+ 
+    // ... and from the back
+    let mut it = make();
+    for i in 0..=n {
+        assert_eq!(it.len(), n - i, "len after {} next_back()", i);
+        it.next_back();
+    }
+ 
+    // exhausted iterator keeps returning None from both ends
+    let mut it = make();
+    it.by_ref().for_each(drop);
+    for _ in 0..3 {
+        assert_eq!(it.next(), None);
+        assert_eq!(it.next_back(), None);
+        assert_eq!(it.len(), 0);
+    }
+ 
+    // mixing both ends never yields an element twice or skips one
+    for pattern in 0..4u32 {
+        let mut it = make();
+        let (mut front, mut back) = (Vec::new(), Vec::new());
+        let mut step = 0u32;
+        loop {
+            let from_front = (pattern >> (step % 2)) & 1 == 0 || step % 3 == 0;
+            let x = if from_front { it.next().map(|b| (true, b)) } else { it.next_back().map(|b| (false, b)) };
+            match x {
+                Some((true, b)) => front.push(b),
+                Some((false, b)) => back.push(b),
+                None => break,
+            }
+            assert_eq!(it.len(), n - front.len() - back.len(), "len while mixing ends");
+            step += 1;
+        }
+        back.reverse();
+        front.extend(back);
+        assert_eq!(front, expected, "mixed ends, pattern {}", pattern);
+    }
+ 
+    // nth / nth_back / count / last
+    for k in 0..n + 2 {
+        assert_eq!(make().nth(k), expected.get(k).copied(), "nth({})", k);
+        let back_idx = n.checked_sub(k + 1);
+        assert_eq!(make().nth_back(k), back_idx.map(|i| expected[i]), "nth_back({})", k);
+    }
+    assert_eq!(make().count(), n, "count");
+    assert_eq!(make().last(), expected.last().copied(), "last");
+}
+ 
+fn check(limbs: &[u64]) {
+    let x = bn(limbs);
+    let expected = expected_bits(limbs);
+    assert_eq!(expected.len(), x.bits(), "len must equal bits() for {:?}", limbs);
+    check_contract(|| iter_of(&x), &expected);
+}
+ 
+// Small deterministic PRNG (xorshift), no external crate needed.
+fn next_rand(state: &mut u64) -> u64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    *state
+}
+ 
+// ---- Tests ----------------------------------------------------------------
+ 
+#[test]
+fn zero_yields_nothing() {
+    check(&[]);
+    check(&[0]);
+    check(&[0, 0, 0]);
+    assert_eq!(iter_of(&bn(&[])).next(), None);
+}
+ 
+#[test]
+fn one() {
+    check(&[1]);
+    assert_eq!(iter_of(&bn(&[1])).collect::<Vec<_>>(), vec![true]);
+}
+ 
+#[test]
+fn small_values() {
+    for v in 0..=1024u64 {
+        check(&[v]);
+    }
+}
+ 
+#[test]
+fn known_pattern() {
+    // 0b1011 = 11
+    let got: Vec<bool> = iter_of(&bn(&[0b1011])).collect();
+    let lsb = vec![true, true, false, true];
+    let msb = vec![true, false, true, true];
+    assert_eq!(got, if LSB_FIRST { lsb } else { msb });
+}
+ 
+#[test]
+fn full_limb() {
+    check(&[MAX]);
+    assert!(iter_of(&bn(&[MAX])).all(|b| b));
+    assert_eq!(iter_of(&bn(&[MAX])).len(), 64);
+}
+ 
+#[test]
+fn limb_boundaries() {
+    check(&[1 << 63]);       // 64 bits, only the top one set
+    check(&[0, 1]);          // 65 bits, crosses into limb 1
+    check(&[MAX, 1]);
+    check(&[0, 0, 1 << 5]);  // high limb only
+    check(&[1, 0, 0, 1]);    // zero limbs in the middle
+    check(&[MAX, MAX, MAX]);
+}
+ 
+#[test]
+fn unnormalized_input_ignores_high_zero_limbs() {
+    check(&[5, 0, 0]);
+    assert_eq!(iter_of(&bn(&[5, 0, 0])).len(), 3);
+}
+ 
+#[test]
+fn most_significant_bit_is_set() {
+    for limbs in [&[1u64][..], &[6], &[0, 1], &[MAX, 3], &[7, 0, 1 << 40]] {
+        let x = bn(limbs);
+        let msb = if LSB_FIRST { iter_of(&x).next_back() } else { iter_of(&x).next() };
+        assert_eq!(msb, Some(true), "{:?}", limbs);
+    }
+}
+ 
+#[test]
+fn bits_rebuild_the_number() {
+    let mut s = 0x2545_F491_4F6C_DD1D;
+    for len in 0..6 {
+        for _ in 0..50 {
+            let limbs: Vec<u64> = (0..len).map(|_| next_rand(&mut s)).collect();
+            let x = bn(&limbs);
+            let mut bits: Vec<bool> = iter_of(&x).collect();
+            if !LSB_FIRST {
+                bits.reverse();
+            }
+            let mut rebuilt = vec![0u64; bits.len().div_ceil(LIMB_SIZE_BITS)];
+            for (i, b) in bits.into_iter().enumerate() {
+                rebuilt[i / LIMB_SIZE_BITS] |= (b as u64) << (i % LIMB_SIZE_BITS);
+            }
+            let mut want = limbs.clone();
+            while want.last() == Some(&0) {
+                want.pop();
+            }
+            assert_eq!(rebuilt, want);
+        }
+    }
+}
+ 
+#[test]
+fn random_values_match_reference() {
+    let mut s = 0x9E37_79B9_7F4A_7C15;
+    for len in 1..5 {
+        for _ in 0..20 {
+            let mut limbs: Vec<u64> = (0..len).map(|_| next_rand(&mut s)).collect();
+            // vary the top limb's size so the bit length is not always a multiple of 64
+            let shift = (next_rand(&mut s) % 64) as u32;
+            *limbs.last_mut().unwrap() >>= shift;
+            check(&limbs);
+        }
+    }
+}
+ 
+#[test]
+fn iterators_are_independent() {
+    let x = bn(&[0b1101, 1]);
+    let mut a = iter_of(&x);
+    let mut b = iter_of(&x);
+    a.next();
+    a.next_back();
+    assert_eq!(b.len(), x.bits());
+    assert_eq!(b.next(), expected_bits(&[0b1101, 1]).first().copied());
+}
+ 
+#[test]
+fn works_with_std_adapters() {
+    let x = bn(&[0b1011_0110, MAX]);
+    let ones = iter_of(&x).filter(|&b| b).count();
+    assert_eq!(ones as u32, 0b1011_0110u64.count_ones() + 64);
+    let zipped = iter_of(&x).zip(iter_of(&x).rev()).count();
+    assert_eq!(zipped, x.bits());
+    let positions: Vec<usize> = iter_of(&bn(&[0b101])).enumerate().filter(|&(_, b)| b).map(|(i, _)| i).collect();
+    assert_eq!(positions, vec![0, 2]); // symmetric, so true in both orders
+}
+ 
