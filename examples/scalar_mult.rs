@@ -1,4 +1,7 @@
-use crypto::{bits::BitsIterator, maths::{GroupElem, Scalar, group_scalar_pow}};
+use crypto::{
+    bits::BitsIterator,
+    maths::{GroupElem, Scalar, group_scalar_pow},
+};
 
 pub struct S(u64);
 

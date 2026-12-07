@@ -1,8 +1,10 @@
-use std::{fmt::Display, iter::zip, ops::{Add, Div, Rem}};
+use std::{
+    fmt::Display,
+    iter::zip,
+    ops::{Add, Div, Mul, Rem},
+};
 
 use rand::RngExt;
-
-use crate::bits::BitsIterator;
 
 pub type Bn = BigNum;
 
@@ -70,6 +72,12 @@ impl BigNum {
     }
 }
 
+// impl ~
+// impl -
+// impl Rem
+// impl >>
+// impl <<
+
 impl Add<&BigNum> for &BigNum {
     type Output = BigNum;
 
@@ -101,16 +109,64 @@ impl Add<&BigNum> for &BigNum {
     }
 }
 
+impl Mul<&BigNum> for &BigNum {
+    type Output = BigNum;
+
+    fn mul(self, rhs: &BigNum) -> Self::Output {
+        let (big, small) = match self.len() > rhs.len() {
+            true => (self, rhs),
+            false => (rhs, self),
+        };
+
+        fn one_limb_mult(bn: &BigNum, k: u64, kn: usize) -> BigNum {
+            let capacity = bn.bits() + LIMB_SIZE_BITS * kn + 1;
+
+            let mut m = BigNum::zero_with_capacity(capacity);
+
+            let mut mul;
+            let mut carry = 0;
+
+            for _ in 0..kn {
+                m.limbs.push(0);
+            }
+
+            for l in bn.limbs.iter() {
+                (mul, carry) = l.carrying_mul(k, carry);
+                m.limbs.push(mul);
+            }
+
+            if carry != 0 {
+                m.limbs.push(carry);
+            }
+
+            m
+        }
+
+        let capacity = big.bits() + small.bits() + 1;
+
+        let mut m = BigNum::zero_with_capacity(capacity);
+        for (kn, k) in small.limbs.iter().enumerate() {
+            let partial_mul = one_limb_mult(&big, *k, kn);
+            m = m.add(&partial_mul);
+        }
+
+        m
+    }
+}
+
 impl Display for BigNum {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "[{} / {}]: ", self.bits(), self.capacity_bits())?;
-        for l in &self.limbs {
-            write!(f, "{0:08x} ", l)?;
+        let bits = self.bits();
+        write!(f, "[{} / {}]:\t", bits, self.capacity_bits())?;
+        for (i, b) in self.bits_iter().rev().enumerate() {
+            if i != 0 && (bits - i) % 8 == 0 {
+                f.write_str(" ")?;
+            }
+            f.write_str(if b { "1" } else { "0" })?;
         }
         Ok(())
     }
 }
-
 
 pub struct BigNumBitsIter<'a> {
     bn: &'a BigNum,
@@ -119,11 +175,11 @@ pub struct BigNumBitsIter<'a> {
 }
 
 impl BigNumBitsIter<'_> {
-    fn new(bn: &BigNum) -> BigNumBitsIter<'_>{
+    fn new(bn: &BigNum) -> BigNumBitsIter<'_> {
         BigNumBitsIter {
             bn,
             front: 0,
-            back: bn.bits()
+            back: bn.bits(),
         }
     }
 
@@ -152,12 +208,12 @@ impl Iterator for BigNumBitsIter<'_> {
     }
 }
 
-impl ExactSizeIterator for BigNumBitsIter<'_> { }
+impl ExactSizeIterator for BigNumBitsIter<'_> {}
 
 impl DoubleEndedIterator for BigNumBitsIter<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
         if self.front == self.back {
-            return None
+            return None;
         }
 
         self.back -= 1;

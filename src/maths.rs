@@ -11,9 +11,9 @@ pub trait Scalar {
 }
 
 pub fn group_scalar_pow<S, E>(k: &S, p: &E) -> E
-    where
-        S: Scalar,
-        E: GroupElem
+where
+    S: Scalar,
+    E: GroupElem,
 {
     let iter = k.iter_bits_big();
     let mut m = E::ZERO;
