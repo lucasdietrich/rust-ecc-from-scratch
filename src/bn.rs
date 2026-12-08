@@ -113,16 +113,6 @@ impl BigNum {
     }
 }
 
-// impl Rem
-
-// impl Rem<&BigNum> for &BigNum {
-//     type Output = BigNum;
-
-//     fn rem(self, rhs: &BigNum) -> Self::Output {
-            // compute self - q*rhs, q = self/rhs
-//     }
-// }
-
 impl Sub<&BigNum> for &BigNum {
     type Output = BigNum;
 
