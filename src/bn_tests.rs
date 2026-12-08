@@ -1534,3 +1534,648 @@ fn sub_checked_matches_u128_reference() {
         }
     }
 }
+
+// ---- bit / set_bit tests ----------------------------------------------------
+//
+// Append to the existing test module. Reuses `bn`, `MAX`, `next_rand`,
+// `rand_limbs`, `to_bits`, `from_bits` and `u128_values` from above.
+// Test names are prefixed with `bit_` and `set_bit_`.
+
+// ---- Helpers --------------------------------------------------------------
+
+/// Reference: bit `i` of raw limbs, false past the end.
+fn ref_bit(limbs: &[u64], i: usize) -> bool {
+    to_bits(limbs).get(i).copied().unwrap_or(false)
+}
+
+/// Reference: raw limbs with bit `i` forced to `value`, trimmed.
+fn ref_set_bit(limbs: &[u64], i: usize, value: bool) -> Vec<u64> {
+    let mut bits = to_bits(limbs);
+    if i >= bits.len() {
+        bits.resize(i + 1, false);
+    }
+    bits[i] = value;
+    from_bits(&bits)
+}
+
+/// Returns a copy of `limbs` as a BigNum with bit `i` set to `value`.
+fn with_bit(limbs: &[u64], i: usize, value: bool) -> BigNum {
+    let mut x = bn(limbs);
+    x.set_bit(i, value);
+    x
+}
+
+/// Bit positions around every limb boundary up to 3 limbs.
+const BIT_POSITIONS: [usize; 15] = [0, 1, 2, 31, 62, 63, 64, 65, 126, 127, 128, 129, 191, 192, 300];
+
+// ---- bit ------------------------------------------------------------------
+
+#[test]
+fn bit_of_zero_is_false() {
+    for &i in BIT_POSITIONS.iter() {
+        assert!(!bn(&[]).bit(i), "0.bit({})", i);
+    }
+    assert!(!bn(&[]).bit(usize::MAX));
+}
+
+#[test]
+fn bit_known_pattern() {
+    let x = bn(&[0b1011]);
+    assert_eq!(
+        (0..6).map(|i| x.bit(i)).collect::<Vec<_>>(),
+        vec![true, true, false, true, false, false]
+    );
+}
+
+#[test]
+fn bit_limb_boundaries() {
+    let x = bn(&[1 << 63, 1, 1 << 63]);
+    assert!(!x.bit(62));
+    assert!(x.bit(63));
+    assert!(x.bit(64));
+    assert!(!x.bit(65));
+    assert!(!x.bit(127));
+    assert!(x.bit(191));
+    assert!(!x.bit(192));
+}
+
+#[test]
+fn bit_past_the_end_is_false() {
+    for limbs in [&[1][..], &[MAX], &[MAX, MAX], &[0, 1]] {
+        let x = bn(limbs);
+        for i in [x.bits(), x.bits() + 1, x.bits() + 64, 1000, usize::MAX] {
+            assert!(!x.bit(i), "{:?}.bit({})", limbs, i);
+        }
+    }
+}
+
+#[test]
+fn bit_top_bit_is_set() {
+    let mut s = 0x9E37_79B9_7F4A_7C15;
+    for len in 1..5 {
+        for _ in 0..20 {
+            let x = bn(&rand_limbs(&mut s, len));
+            if x.bits() > 0 {
+                assert!(x.bit(x.bits() - 1), "{:?}", x.limbs);
+            }
+        }
+    }
+}
+
+#[test]
+fn bit_matches_u128_reference() {
+    for &a in u128_values(0x2545_F491_4F6C_DD1D, 300).iter() {
+        let x = bn(&[a as u64, (a >> 64) as u64]);
+        for i in 0..130usize {
+            let want = i < 128 && (a >> i) & 1 == 1;
+            assert_eq!(x.bit(i), want, "{:#x}.bit({})", a, i);
+        }
+    }
+}
+
+#[test]
+fn bit_matches_reference_and_rebuilds_number() {
+    let mut s = 0xA5A5_5A5A_A5A5_5A5A;
+    for len in 0..5 {
+        for _ in 0..20 {
+            let limbs = rand_limbs(&mut s, len);
+            let x = bn(&limbs);
+            let bits: Vec<bool> = (0..x.bits() + 70).map(|i| x.bit(i)).collect();
+            for (i, &b) in bits.iter().enumerate() {
+                assert_eq!(b, ref_bit(&limbs, i), "{:?}.bit({})", limbs, i);
+            }
+            assert_eq!(from_bits(&bits), bn(&limbs).limbs);
+        }
+    }
+}
+
+// ---- set_bit: setting to true ---------------------------------------------
+
+#[test]
+fn set_bit_on_zero() {
+    // zero has no limbs, so these must grow the vector
+    for &i in BIT_POSITIONS.iter() {
+        let x = with_bit(&[], i, true);
+        assert_eq!(x.limbs, ref_set_bit(&[], i, true), "0.set_bit({}, true)", i);
+        assert_eq!(x.bits(), i + 1);
+    }
+}
+
+#[test]
+fn set_bit_just_past_the_top() {
+    // bit index == bits(): the first bit above the current top
+    let cases: [(&[u64], usize, &[u64]); 5] = [
+        (&[1], 1, &[3]),
+        (&[1 << 62], 63, &[3 << 62]),
+        (&[1 << 63], 64, &[1 << 63, 1]),
+        (&[MAX], 64, &[MAX, 1]),
+        (&[0, 1 << 63], 128, &[0, 1 << 63, 1]),
+    ];
+    for (a, i, want) in cases {
+        assert_eq!(bn(a).bits(), i, "precondition");
+        assert_eq!(with_bit(a, i, true).limbs, want.to_vec(), "{:?}.set_bit({}, true)", a, i);
+    }
+}
+
+#[test]
+fn set_bit_far_past_the_top() {
+    assert_eq!(with_bit(&[1], 64, true).limbs, vec![1, 1]);
+    assert_eq!(with_bit(&[1], 200, true).limbs, vec![1, 0, 0, 1 << 8]);
+    assert_eq!(with_bit(&[MAX], 127, true).limbs, vec![MAX, 1 << 63]);
+}
+
+#[test]
+fn set_bit_inside_the_number() {
+    assert_eq!(with_bit(&[0b1001], 1, true).limbs, vec![0b1011]);
+    assert_eq!(with_bit(&[0, 1], 0, true).limbs, vec![1, 1]);
+    assert_eq!(with_bit(&[0, 0, 1], 64, true).limbs, vec![0, 1, 1]);
+    assert_eq!(with_bit(&[0, 0, 1], 63, true).limbs, vec![1 << 63, 0, 1]);
+}
+
+#[test]
+fn set_bit_already_set_is_noop() {
+    for limbs in [&[1][..], &[MAX], &[MAX, MAX], &[0b1011, 7]] {
+        let x = bn(limbs);
+        for i in (0..x.bits()).filter(|&i| x.bit(i)) {
+            assert_eq!(with_bit(limbs, i, true).limbs, x.limbs, "{:?}.set_bit({}, true)", limbs, i);
+        }
+    }
+}
+
+// ---- set_bit: setting to false --------------------------------------------
+
+#[test]
+fn set_bit_false_past_the_top_is_noop() {
+    // must neither panic nor grow the vector
+    for limbs in [&[][..], &[1], &[MAX], &[1 << 63], &[0, 1]] {
+        let x = bn(limbs);
+        for i in [x.bits(), x.bits() + 1, x.bits() + 64, 1000] {
+            assert_eq!(with_bit(limbs, i, false).limbs, x.limbs, "{:?}.set_bit({}, false)", limbs, i);
+        }
+    }
+}
+
+#[test]
+fn set_bit_false_inside_the_number() {
+    assert_eq!(with_bit(&[0b1011], 1, false).limbs, vec![0b1001]);
+    assert_eq!(with_bit(&[MAX, 1], 0, false).limbs, vec![MAX - 1, 1]);
+    assert_eq!(with_bit(&[MAX, 1], 63, false).limbs, vec![MAX >> 1, 1]);
+    assert_eq!(with_bit(&[0b1001], 1, false).limbs, vec![0b1001]); // already clear
+}
+
+#[test]
+fn set_bit_false_on_top_bit_normalizes() {
+    // clearing the most significant bit can empty the top limb(s)
+    let cases: [(&[u64], usize, &[u64]); 6] = [
+        (&[1], 0, &[]),
+        (&[0b101], 2, &[1]),
+        (&[1 << 63], 63, &[]),
+        (&[5, 1], 64, &[5]),
+        (&[5, 0, 1], 128, &[5]),
+        (&[0, 0, 1 << 63], 191, &[]),
+    ];
+    for (a, i, want) in cases {
+        let x = with_bit(a, i, false);
+        assert_eq!(x.limbs, want.to_vec(), "{:?}.set_bit({}, false)", a, i);
+        assert_ne!(x.limbs.last(), Some(&0), "not normalized");
+    }
+}
+
+// ---- set_bit: properties --------------------------------------------------
+
+#[test]
+fn set_bit_matches_reference() {
+    let mut s = 0x0123_4567_89AB_CDEF;
+    for len in 0..5 {
+        for _ in 0..20 {
+            let limbs = rand_limbs(&mut s, len);
+            let random_i = (next_rand(&mut s) % 400) as usize;
+            for &i in BIT_POSITIONS.iter().chain([random_i].iter()) {
+                for value in [false, true] {
+                    let x = with_bit(&limbs, i, value);
+                    assert_eq!(x.limbs, ref_set_bit(&limbs, i, value), "{:?}.set_bit({}, {})", limbs, i, value);
+                    assert_ne!(x.limbs.last(), Some(&0), "not normalized");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn set_bit_then_bit_reads_it_back() {
+    let mut s = 0x0F1E_2D3C_4B5A_6978;
+    for _ in 0..300 {
+        let len = (next_rand(&mut s) % 4) as usize;
+        let limbs = rand_limbs(&mut s, len);
+        let i = (next_rand(&mut s) % 300) as usize;
+        for value in [false, true] {
+            let x = with_bit(&limbs, i, value);
+            assert_eq!(x.bit(i), value, "{:?}.set_bit({}, {})", limbs, i, value);
+            // every other bit is unchanged
+            for j in (0..300).filter(|&j| j != i) {
+                assert_eq!(x.bit(j), ref_bit(&limbs, j), "bit {} changed", j);
+            }
+        }
+    }
+}
+
+#[test]
+fn set_bit_true_then_false_restores() {
+    let mut s = 0x1357_9BDF_2468_ACE0;
+    for _ in 0..300 {
+        let len = (next_rand(&mut s) % 4) as usize;
+        let limbs = rand_limbs(&mut s, len);
+        let i = (next_rand(&mut s) % 300) as usize;
+        if ref_bit(&limbs, i) {
+            continue;
+        }
+        let mut x = bn(&limbs);
+        x.set_bit(i, true);
+        x.set_bit(i, false);
+        assert_eq!(x.limbs, bn(&limbs).limbs, "{:?} set then clear bit {}", limbs, i);
+    }
+}
+
+#[test]
+fn set_bit_builds_number_bit_by_bit() {
+    // set every bit of a random number, in random order, starting from zero
+    let mut s = 0xDEAD_BEEF_CAFE_F00D;
+    for len in 0..5 {
+        for _ in 0..10 {
+            let limbs = rand_limbs(&mut s, len);
+            let bits = to_bits(&limbs);
+            let mut order: Vec<usize> = (0..bits.len()).collect();
+            for k in (1..order.len()).rev() {
+                order.swap(k, (next_rand(&mut s) % (k as u64 + 1)) as usize);
+            }
+            let mut x = bn(&[]);
+            for i in order {
+                x.set_bit(i, bits[i]);
+            }
+            assert_eq!(x.limbs, bn(&limbs).limbs);
+        }
+    }
+}
+
+#[test]
+fn set_bit_power_of_two_equals_shift() {
+    for &i in BIT_POSITIONS.iter() {
+        assert_eq!(with_bit(&[], i, true).limbs, (bn(&[1]) << i).limbs, "2^{}", i);
+    }
+}
+
+// ---- div_rem tests ----------------------------------------------------------
+//
+// Append to the existing test module. Reuses `bn`, `MAX`, `next_rand`,
+// `rand_limbs`, `u128_values`, `from_u128_limbs`, `ref_mul`, `ref_shl`,
+// `ref_shr`, `to_bits`, `from_bits` and `SHIFTS` from above.
+// Test names are prefixed with `div_rem_`.
+//
+// Assumed policy: like u64, dividing by zero panics.
+
+// ---- Adapt this item to your API ----------------------------------------
+
+fn div_rem(a: &BigNum, b: &BigNum) -> (BigNum, BigNum) {
+    a.divrem(b)
+}
+
+// ---- Helpers --------------------------------------------------------------
+
+/// Checks a / b == (q, r) exactly.
+fn assert_div_rem(a: &[u64], b: &[u64], q: &[u64], r: &[u64]) {
+    let (got_q, got_r) = div_rem(&bn(a), &bn(b));
+    assert_eq!(got_q.limbs, bn(q).limbs, "quotient of {:?} / {:?}", a, b);
+    assert_eq!(got_r.limbs, bn(r).limbs, "remainder of {:?} / {:?}", a, b);
+}
+
+/// Checks the defining property: a == q * b + r, r < b, both normalized.
+/// Uses only Mul, Add and Ord, which are tested above.
+fn check_identity(a: &BigNum, b: &BigNum) {
+    let (q, r) = div_rem(a, b);
+    assert!(r < *b, "remainder {:?} >= divisor {:?} for {:?}", r.limbs, b.limbs, a.limbs);
+    let back = &(&q * b) + &r;
+    assert_eq!(back.limbs, a.limbs, "q * b + r != a for {:?} / {:?}", a.limbs, b.limbs);
+    assert_ne!(q.limbs.last(), Some(&0), "quotient not normalized");
+    assert_ne!(r.limbs.last(), Some(&0), "remainder not normalized");
+}
+
+/// Limb values that stress quotient estimation and the add-back step of
+/// Knuth's Algorithm D.
+const HARD_LIMBS: [u64; 6] = [0, 1, MAX, MAX - 1, 1 << 63, (1 << 63) - 1];
+
+/// Every limb vector of length `len` built from HARD_LIMBS.
+fn hard_vectors(len: usize) -> Vec<Vec<u64>> {
+    let mut out = vec![vec![]];
+    for _ in 0..len {
+        out = out
+            .into_iter()
+            .flat_map(|v| {
+                HARD_LIMBS.iter().map(move |&l| {
+                    let mut w = v.clone();
+                    w.push(l);
+                    w
+                })
+            })
+            .collect();
+    }
+    out
+}
+
+// ---- Trivial cases --------------------------------------------------------
+
+#[test]
+fn div_rem_zero_dividend() {
+    for b in [&[1][..], &[MAX], &[0, 1], &[1, 2, 3]] {
+        assert_div_rem(&[], b, &[], &[]);
+    }
+}
+
+#[test]
+fn div_rem_by_one() {
+    for a in [&[][..], &[1], &[MAX], &[0, 1], &[1, 2, 3], &[MAX, MAX, MAX]] {
+        assert_div_rem(a, &[1], a, &[]);
+    }
+}
+
+#[test]
+fn div_rem_by_itself() {
+    for a in [&[1][..], &[MAX], &[0, 1], &[1, 2, 3], &[MAX, MAX, MAX]] {
+        assert_div_rem(a, a, &[1], &[]);
+    }
+}
+
+#[test]
+fn div_rem_dividend_smaller_than_divisor() {
+    let cases: [(&[u64], &[u64]); 6] = [
+        (&[1], &[2]),
+        (&[MAX - 1], &[MAX]),
+        (&[MAX], &[0, 1]),
+        (&[MAX, 1], &[0, 2]),
+        (&[1, 2, 3], &[0, 0, 0, 1]),
+        (&[MAX, MAX, 6], &[0, 0, 7]),
+    ];
+    for (a, b) in cases {
+        assert_div_rem(a, b, &[], a);
+    }
+}
+
+#[test]
+fn div_rem_dividend_just_below_multiple() {
+    // (k * b - 1) / b == (k - 1, b - 1)
+    assert_div_rem(&[9], &[5], &[1], &[4]);
+    assert_div_rem(&[MAX], &[0, 1], &[], &[MAX]);
+    assert_div_rem(&[MAX, 1], &[0, 1], &[1], &[MAX]);
+    assert_div_rem(&[MAX, MAX], &[0, 1], &[MAX], &[MAX]);
+}
+
+// ---- Known values ---------------------------------------------------------
+
+#[test]
+fn div_rem_single_limb() {
+    assert_div_rem(&[7], &[2], &[3], &[1]);
+    assert_div_rem(&[100], &[10], &[10], &[]);
+    assert_div_rem(&[MAX], &[2], &[MAX >> 1], &[1]);
+    assert_div_rem(&[MAX], &[MAX - 1], &[1], &[1]);
+    assert_div_rem(&[1 << 63], &[3], &[(1 << 63) / 3], &[(1 << 63) % 3]);
+}
+
+#[test]
+fn div_rem_multi_limb_by_single_limb() {
+    // 2^64 / 2 = 2^63
+    assert_div_rem(&[0, 1], &[2], &[1 << 63], &[]);
+    // 2^64 / 3 = 0x5555...5555 rem 1
+    assert_div_rem(&[0, 1], &[3], &[0x5555_5555_5555_5555], &[1]);
+    // (2^128 - 1) / (2^64 - 1) = 2^64 + 1
+    assert_div_rem(&[MAX, MAX], &[MAX], &[1, 1], &[]);
+    // 2^128 / (2^64 - 1) = 2^64 + 1 rem 1
+    assert_div_rem(&[0, 0, 1], &[MAX], &[1, 1], &[1]);
+    // (B^3 - 1) / (B - 1) = B^2 + B + 1 with B = 2^64
+    assert_div_rem(&[MAX, MAX, MAX], &[MAX], &[1, 1, 1], &[]);
+}
+
+#[test]
+fn div_rem_multi_limb_by_multi_limb() {
+    // (2^128 - 1)^2 / (2^128 - 1) = 2^128 - 1
+    assert_div_rem(&[1, 0, MAX - 1, MAX], &[MAX, MAX], &[MAX, MAX], &[]);
+    // 2^192 / 2^64 = 2^128
+    assert_div_rem(&[0, 0, 0, 1], &[0, 1], &[0, 0, 1], &[]);
+    // (2^192 + 5) / (2^128 + 1) = 2^64 - 1 rem 2^128 - 2^64 + 6
+    assert_div_rem(&[5, 0, 0, 1], &[1, 0, 1], &[MAX], &[6, MAX]);
+}
+
+#[test]
+fn div_rem_unnormalized_inputs() {
+    assert_div_rem(&[7, 0, 0], &[2], &[3], &[1]);
+    assert_div_rem(&[7], &[2, 0, 0], &[3], &[1]);
+    assert_div_rem(&[0, 1, 0], &[3, 0], &[0x5555_5555_5555_5555], &[1]);
+}
+
+#[test]
+fn div_rem_operands_are_not_modified() {
+    let a = bn(&[MAX, 7, 1]);
+    let b = bn(&[3, 1 << 63]);
+    let _ = div_rem(&a, &b);
+    assert_eq!(a.limbs, vec![MAX, 7, 1]);
+    assert_eq!(b.limbs, vec![3, 1 << 63]);
+}
+
+#[test]
+fn div_rem_same_operand_twice() {
+    let a = bn(&[MAX, 3]);
+    let (q, r) = div_rem(&a, &a);
+    assert_eq!(q.limbs, vec![1]);
+    assert!(r.limbs.is_empty());
+}
+
+// ---- Division by zero -----------------------------------------------------
+
+#[test]
+#[should_panic]
+fn div_rem_by_zero_panics() {
+    let _ = div_rem(&bn(&[1]), &bn(&[]));
+}
+
+#[test]
+#[should_panic]
+fn div_rem_zero_by_zero_panics() {
+    let _ = div_rem(&bn(&[]), &bn(&[]));
+}
+
+#[test]
+#[should_panic]
+fn div_rem_by_unnormalized_zero_panics() {
+    let _ = div_rem(&bn(&[1, 2]), &bn(&[0, 0]));
+}
+
+// ---- References -----------------------------------------------------------
+
+#[test]
+fn div_rem_matches_u128_reference() {
+    let values = u128_values(0x9E37_79B9_7F4A_7C15, 1000);
+    for (i, &a) in values.iter().enumerate() {
+        for &b in [values[(i * 7 + 3) % values.len()], values[(i * 13 + 5) % values.len()] >> 64].iter() {
+            if b == 0 {
+                continue;
+            }
+            let (q, r) = div_rem(&bn(&from_u128_limbs(a)), &bn(&from_u128_limbs(b)));
+            assert_eq!(q.limbs, bn(&from_u128_limbs(a / b)).limbs, "{:#x} / {:#x}", a, b);
+            assert_eq!(r.limbs, bn(&from_u128_limbs(a % b)).limbs, "{:#x} % {:#x}", a, b);
+        }
+    }
+}
+
+#[test]
+fn div_rem_identity_random() {
+    let mut s = 0x2545_F491_4F6C_DD1D;
+    for la in 0..7 {
+        for lb in 1..5 {
+            for _ in 0..20 {
+                let a = bn(&rand_limbs(&mut s, la));
+                let b = bn(&rand_limbs(&mut s, lb));
+                if b.limbs.is_empty() {
+                    continue;
+                }
+                check_identity(&a, &b);
+            }
+        }
+    }
+}
+
+#[test]
+fn div_rem_identity_divisor_top_bit_set() {
+    // no normalization shift needed in Knuth D
+    let mut s = 0xA5A5_5A5A_A5A5_5A5A;
+    for la in 1..7 {
+        for lb in 1..5 {
+            for _ in 0..20 {
+                let a = bn(&rand_limbs(&mut s, la));
+                let mut b: Vec<u64> = (0..lb).map(|_| next_rand(&mut s)).collect();
+                *b.last_mut().unwrap() |= 1 << 63;
+                check_identity(&a, &bn(&b));
+            }
+        }
+    }
+}
+
+#[test]
+fn div_rem_identity_small_divisor_top_limb() {
+    // top divisor limb is tiny: biggest normalization shift
+    let mut s = 0x0123_4567_89AB_CDEF;
+    for la in 1..7 {
+        for lb in 2..5 {
+            for _ in 0..20 {
+                let a = bn(&rand_limbs(&mut s, la));
+                let mut b: Vec<u64> = (0..lb).map(|_| next_rand(&mut s)).collect();
+                *b.last_mut().unwrap() = 1 + next_rand(&mut s) % 3;
+                check_identity(&a, &bn(&b));
+            }
+        }
+    }
+}
+
+#[test]
+fn div_rem_identity_hard_limb_patterns() {
+    // Exhaustive over limb values that break quotient digit estimation, up
+    // to 3-limb dividends; every 5th 4-limb dividend to keep it fast.
+    let dividends: Vec<Vec<u64>> = (1..=3)
+        .flat_map(hard_vectors)
+        .chain(hard_vectors(4).into_iter().step_by(5))
+        .collect();
+    let divisors: Vec<Vec<u64>> = (1..=3).flat_map(hard_vectors).collect();
+    for a in dividends.iter() {
+        let a = bn(a);
+        for b in divisors.iter() {
+            let b = bn(b);
+            if b.limbs.is_empty() {
+                continue;
+            }
+            check_identity(&a, &b);
+        }
+    }
+}
+
+#[test]
+fn div_rem_exact_division() {
+    // (q * b) / b == (q, 0)
+    let mut s = 0x0F1E_2D3C_4B5A_6978;
+    for lq in 0..5 {
+        for lb in 1..5 {
+            for _ in 0..20 {
+                let q = bn(&rand_limbs(&mut s, lq));
+                let b = bn(&rand_limbs(&mut s, lb));
+                if b.limbs.is_empty() {
+                    continue;
+                }
+                let a = bn(&ref_mul(&q.limbs, &b.limbs));
+                let (got_q, got_r) = div_rem(&a, &b);
+                assert_eq!(got_q.limbs, q.limbs, "({:?} * {:?}) / b", q.limbs, b.limbs);
+                assert!(got_r.limbs.is_empty(), "({:?} * {:?}) % b", q.limbs, b.limbs);
+            }
+        }
+    }
+}
+
+#[test]
+fn div_rem_known_quotient_and_remainder() {
+    // (q * b + r) / b == (q, r) for any r < b
+    let mut s = 0x1357_9BDF_2468_ACE0;
+    for _ in 0..500 {
+        let lq = (next_rand(&mut s) % 5) as usize;
+        let lb = 1 + (next_rand(&mut s) % 4) as usize;
+        let q = bn(&rand_limbs(&mut s, lq));
+        let b = bn(&rand_limbs(&mut s, lb));
+        if b.limbs.is_empty() {
+            continue;
+        }
+        // r = random value reduced below b, or b - 1 (the largest remainder)
+        let r = if next_rand(&mut s) % 4 == 0 {
+            &b - &bn(&[1])
+        } else {
+            let len = (next_rand(&mut s) % (b.limbs.len() as u64 + 1)) as usize;
+            let mut r = bn(&rand_limbs(&mut s, len));
+            while r >= b {
+                r = r >> 1;
+            }
+            r
+        };
+        let a = &bn(&ref_mul(&q.limbs, &b.limbs)) + &r;
+        let (got_q, got_r) = div_rem(&a, &b);
+        assert_eq!(got_q.limbs, q.limbs, "quotient of {:?} / {:?}", a.limbs, b.limbs);
+        assert_eq!(got_r.limbs, r.limbs, "remainder of {:?} / {:?}", a.limbs, b.limbs);
+    }
+}
+
+#[test]
+fn div_rem_by_power_of_two_matches_shifts() {
+    // a / 2^k == a >> k, a % 2^k == the k low bits of a
+    let mut s = 0xDEAD_BEEF_CAFE_F00D;
+    for len in 0..5 {
+        for _ in 0..10 {
+            let a = rand_limbs(&mut s, len);
+            for &k in SHIFTS.iter() {
+                let (q, r) = div_rem(&bn(&a), &bn(&ref_shl(&[1], k)));
+                let low: Vec<bool> = to_bits(&a).into_iter().take(k).collect();
+                assert_eq!(q.limbs, ref_shr(&a, k), "{:?} / 2^{}", a, k);
+                assert_eq!(r.limbs, from_bits(&low), "{:?} % 2^{}", a, k);
+            }
+        }
+    }
+}
+
+#[test]
+fn div_rem_quotient_bound() {
+    // bits(q) is bits(a) - bits(b) or bits(a) - bits(b) + 1 when a >= b > 0
+    let mut s = 0xFACE_B00C_1234_5678;
+    for _ in 0..500 {
+        let la = 1 + (next_rand(&mut s) % 6) as usize;
+        let lb = 1 + (next_rand(&mut s) % 4) as usize;
+        let a = bn(&rand_limbs(&mut s, la));
+        let b = bn(&rand_limbs(&mut s, lb));
+        if b.limbs.is_empty() || a < b {
+            continue;
+        }
+        let (q, _) = div_rem(&a, &b);
+        let d = a.bits() - b.bits();
+        assert!(q.bits() == d || q.bits() == d + 1, "bits of {:?} / {:?}", a.limbs, b.limbs);
+    }
+}

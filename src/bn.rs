@@ -1,5 +1,5 @@
 use std::{
-    cmp::Ordering, fmt::Display, iter::{Rev, zip}, ops::{Add, Div, Mul, Neg, Rem, Shl, Shr, Sub},
+    cmp::Ordering, fmt::Display, iter::{Rev, zip}, ops::{Add, Div, Mul, Rem, Shl, Shr, Sub},
 };
 
 use rand::RngExt;
@@ -87,26 +87,33 @@ impl BigNum {
         }
     }
 
-    pub fn clear(&mut self, dealloc: bool) {
-        if dealloc {
-            self.limbs = vec![]
-        } else {
-            self.limbs.truncate(0);
+    pub fn clear(&mut self) {
+        self.limbs.clear();
+    }
+
+    pub fn bit(&self, bit: usize) -> bool {
+        let limb = bit / LIMB_SIZE_BITS;
+        let offset = bit % LIMB_SIZE_BITS;
+
+        self.limbs.get(limb).is_some_and(|l| (l >> offset) & 1 != 0)
+    }
+
+    pub fn set_bit(&mut self, bit: usize, value: bool) {
+        let limb = bit / LIMB_SIZE_BITS;
+        let offset = bit % LIMB_SIZE_BITS;
+
+        if let Some(l) = self.limbs.get_mut(limb) {
+            *l = (*l & !(1u64 << offset)) | ((value as u64) << offset);
+            
+            self.normalize(); // clearing the top bit may leave zero limbs
+        } else if value {
+            self.limbs.resize(limb + 1, 0);
+            self.limbs[limb] = 1u64 << offset;
         }
     }
 }
 
-// impl ~
-// impl -
 // impl Rem
-
-// impl Div<&BigNum> for &BigNum {
-//     type Output = BigNum;
-
-//     fn div(self, rhs: &BigNum) -> Self::Output {
-        
-//     }
-// }
 
 // impl Rem<&BigNum> for &BigNum {
 //     type Output = BigNum;
@@ -130,16 +137,13 @@ impl Sub<&BigNum> for &BigNum {
         let mut s = BigNum::zero_with_capacity(rhs.bits());
         for (l, r) in zip(self.limbs.iter(), rhs.limbs.iter()) {
             (sub, borrow) = l.borrowing_sub(*r, borrow);
-            println!("{} - {} = {} (borrow {})", l, r, sub, borrow);
             s.limbs.push(sub);
         }
 
         for i in rhs.len()..self.len() {
             (sub, borrow) = self.limbs[i].borrowing_sub(0, borrow);
-            println!("{} - {} = {} (borrow {})", self.limbs[i], 0, sub, borrow);
             s.limbs.push(sub);
         }
-
 
         if borrow {
             panic!("cannot subtract with a bigger bignum");
@@ -231,7 +235,7 @@ impl Shr<usize> for BigNum {
 
     fn shr(mut self, rhs: usize) -> Self::Output {
         if rhs >= self.bits() {
-            self.limbs.clear();
+            self.clear();
             return self;
         }
 
@@ -252,6 +256,51 @@ impl Shr<usize> for BigNum {
 
         self.normalize();
         self
+    }
+}
+
+impl BigNum {
+    pub fn divrem(&self, rhs: &BigNum) -> (BigNum, BigNum) {
+        let (n, d) = (self, rhs);
+        println!("n: {} d: {}", n, d);
+        if d.bits() > n.bits() {
+            return (0u64.into(), n.clone())
+        } else if d.is_zero() {
+            panic!("diving by 0 :o");
+        }
+
+        let mut q: BigNum = 0.into();
+        let mut r: BigNum = 0.into();
+
+        for i in (0..n.bits()).rev() {
+            r = r << 1;
+            if n.bit(i) {
+                r.set_bit(0, true);
+            }
+            println!("{}: r {} ?> d {} (q={})", i, r, d, q);
+            if r >= *d {
+                r = &r - d; // TODO could be optimized with r -= q
+                q.set_bit(i, true);
+            }
+        }
+
+        (q, r)
+    }
+}
+
+impl Div<&BigNum> for &BigNum {
+    type Output = BigNum;
+
+    fn div(self, rhs: &BigNum) -> Self::Output {
+        self.divrem(rhs).0
+    }
+}
+
+impl Rem<&BigNum> for &BigNum {
+    type Output = BigNum;
+
+    fn rem(self, rhs: &BigNum) -> Self::Output {
+        self.divrem(rhs).1
     }
 }
 
@@ -307,7 +356,7 @@ impl PartialOrd for BigNum {
 impl Display for BigNum {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let bits = self.bits();
-        write!(f, "[{} / {}]:\t", bits, self.capacity_bits())?;
+        write!(f, "[{}]:\t", bits)?;
         for (i, b) in self.bits_iter_lsb().enumerate() {
             if i != 0 && i % 8 == 0 {
                 f.write_str(" ")?;

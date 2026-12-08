@@ -7,3 +7,10 @@
 - [ ] implement Debug so that it prints in hexadecimal / binary
 - [ ] implement FromStr so that it can be parsed from a string
 - [ ] implement + - * / operators for primitive types
+- [ ] implement -= += *= /= <<= >>= (and optmize code everywhere)
+- [ ] implement div
+    - [ ] Implement shift-and-subtract first, as the oracle.
+    - [ ] Add the single-limb u64 fast path.
+    - [ ] Implement Knuth D, and property-test it against the oracle: q*d + r == n and r < d, on random inputs plus edge cases (d with a single limb, n < d, n == d, top limbs equal to u64::MAX).
+    - [ ] Only if you get Karatsuba working: add Burnikel–Ziegler or Newton on top.
+- [ ] implement proper Mul<u64> instead of relying on generic Mul<BigInt> implementations
