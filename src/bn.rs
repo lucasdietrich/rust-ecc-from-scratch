@@ -4,7 +4,7 @@ use std::{
 
 use rand::RngExt;
 
-use crate::{bits::BitsIterator, maths::Scalar};
+use crate::{bits::BitsIterator, maths::{Group, Monoid, Scalar, Semigroup, group_scalar_pow}};
 
 pub type Bn = BigNum;
 
@@ -194,6 +194,7 @@ impl Mul<&BigNum> for &BigNum {
             false => (rhs, self),
         };
 
+        // todo avoid intermediate allocation
         fn one_limb_mult(bn: &BigNum, k: u64, kn: usize) -> BigNum {
             let capacity = bn.bits() + LIMB_SIZE_BITS * kn + 1;
 
@@ -262,7 +263,6 @@ impl Shr<usize> for BigNum {
 impl BigNum {
     pub fn divrem(&self, rhs: &BigNum) -> (BigNum, BigNum) {
         let (n, d) = (self, rhs);
-        println!("n: {} d: {}", n, d);
         if d.bits() > n.bits() {
             return (0u64.into(), n.clone())
         } else if d.is_zero() {
@@ -277,7 +277,6 @@ impl BigNum {
             if n.bit(i) {
                 r.set_bit(0, true);
             }
-            println!("{}: r {} ?> d {} (q={})", i, r, d, q);
             if r >= *d {
                 r = &r - d; // TODO could be optimized with r -= q
                 q.set_bit(i, true);
@@ -423,6 +422,28 @@ impl DoubleEndedIterator for BigNumLsbBitsIter<'_> {
 impl Scalar for BigNum {
     fn iter_bits_msb(&self) -> impl BitsIterator {
         self.bits_iter_msb()
+    }
+}
+
+pub struct ZMulGroup;
+
+impl ZMulGroup {
+    pub fn pow<S: Scalar>(base: impl Into<BigNum>, power: &S) -> BigNum {
+        group_scalar_pow(&ZMulGroup, power, &base.into())
+    }
+}
+
+impl Semigroup for ZMulGroup {
+    type Elem = BigNum;
+
+    fn op(&self, lhs: &Self::Elem, rhs: &Self::Elem) -> Self::Elem {
+        lhs * rhs
+    }
+}
+
+impl Monoid for ZMulGroup {
+    fn get_identity(&self) -> Self::Elem {
+        BigNum::one()
     }
 }
 

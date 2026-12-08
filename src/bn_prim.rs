@@ -1,4 +1,4 @@
-use std::ops::{Add, Shl, Sub};
+use std::ops::{Add, Sub};
 
 use crate::bn::BigNum;
 

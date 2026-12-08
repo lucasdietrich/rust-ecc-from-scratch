@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crypto::{bn::BigNum, maths::{GroupElem, group_scalar_pow}};
+use crypto::{bn::BigNum, maths::{GroupElem, group_scalar_pow1}};
 
 
 #[derive(Clone, PartialEq)]
@@ -34,12 +34,12 @@ impl GroupElem for P {
 fn pow(base: &BigNum, p: u64) -> BigNum {
     let p = BigNum::new(vec![p]);
     let base = P::N(base.clone());
-    group_scalar_pow(&p, &base).to_bn()
+    group_scalar_pow1(&p, &base).to_bn()
 }
 
 fn main() {
     // build 2**255 - 19
-    let two = BigNum::new(vec![2]);
+    let two = 2.into();
     let k = 255;
 
     let p = &pow(&two, k) - 19u64;

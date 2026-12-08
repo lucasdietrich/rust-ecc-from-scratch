@@ -1,6 +1,6 @@
 use crypto::{
     bits::BitsIterator,
-    maths::{GroupElem, Scalar, group_scalar_pow},
+    maths::{GroupElem, Scalar, group_scalar_pow1},
 };
 
 pub struct S(u64);
@@ -35,6 +35,6 @@ fn main() {
     let k = S(3);
     let p = E::new(7);
 
-    let mult = group_scalar_pow(&k, &p);
+    let mult = group_scalar_pow1(&k, &p);
     println!("k * p = {} * {} = {} [mod {}]", k.0, p.0, mult.0, MOD);
 }
