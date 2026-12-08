@@ -1,0 +1,3 @@
+- [ ] track allocations / deallocations
+- [ ] track + * operations
+- [ ] time measurement

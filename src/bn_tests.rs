@@ -654,3 +654,546 @@ fn mul_result_length_is_bounded() {
         assert_ne!(p.limbs.last(), Some(&0), "result is not normalized");
     }
 }
+// ---- Eq / Ord / Shl / Shr tests ---------------------------------------------
+//
+// Append to the existing test module. Reuses `bn`, `MAX`, `next_rand` and
+// `rand_limbs` from above. Test names are prefixed with `eq_`, `ord_`,
+// `shl_` and `shr_` to avoid clashes.
+
+use std::cmp::Ordering;
+
+// ---- Adapt these two items to your API ----------------------------------
+
+fn shl(a: &BigNum, k: usize) -> BigNum {
+    a.clone() << k
+}
+
+fn shr(a: &BigNum, k: usize) -> BigNum {
+    a.clone() >> k
+}
+
+// ---- Helpers --------------------------------------------------------------
+
+/// Reference model: the bits of `limbs`, least significant first.
+fn to_bits(limbs: &[u64]) -> Vec<bool> {
+    limbs
+        .iter()
+        .flat_map(|&l| (0..LIMB_SIZE_BITS).map(move |i| (l >> i) & 1 == 1))
+        .collect()
+}
+
+/// Reference model: rebuilds trimmed limbs from bits, least significant first.
+fn from_bits(bits: &[bool]) -> Vec<u64> {
+    let mut out = vec![0u64; bits.len().div_ceil(LIMB_SIZE_BITS)];
+    for (i, &b) in bits.iter().enumerate() {
+        out[i / LIMB_SIZE_BITS] |= (b as u64) << (i % LIMB_SIZE_BITS);
+    }
+    while out.last() == Some(&0) {
+        out.pop();
+    }
+    out
+}
+
+/// Reference shift left: prepend k zero bits.
+fn ref_shl(limbs: &[u64], k: usize) -> Vec<u64> {
+    let mut bits = vec![false; k];
+    bits.extend(to_bits(limbs));
+    from_bits(&bits)
+}
+
+/// Reference shift right: drop the k lowest bits.
+fn ref_shr(limbs: &[u64], k: usize) -> Vec<u64> {
+    let bits = to_bits(limbs);
+    from_bits(bits.get(k..).unwrap_or(&[]))
+}
+
+fn from_u128_limbs(x: u128) -> Vec<u64> {
+    vec![x as u64, (x >> 64) as u64]
+}
+
+/// Shift amounts around every limb boundary up to 3 limbs.
+const SHIFTS: [usize; 16] = [0, 1, 2, 31, 32, 63, 64, 65, 100, 127, 128, 129, 191, 192, 193, 300];
+
+/// Edge values plus random u128 values.
+fn u128_values(seed: u64, count: usize) -> Vec<u128> {
+    let mut s = seed;
+    let mut v = vec![
+        0u128,
+        1,
+        2,
+        MAX as u128 - 1,
+        MAX as u128,
+        1 << 64,
+        (1 << 64) + 1,
+        1 << 127,
+        u128::MAX - 1,
+        u128::MAX,
+    ];
+    for _ in 0..count {
+        let hi = next_rand(&mut s) as u128;
+        let lo = next_rand(&mut s) as u128;
+        // vary the size so values are spread across both limbs
+        let shift = (next_rand(&mut s) % 128) as u32;
+        v.push(((hi << 64) | lo) >> shift);
+    }
+    v
+}
+
+// ---- Eq -------------------------------------------------------------------
+
+#[test]
+fn eq_reflexive_and_symmetric() {
+    for limbs in [&[][..], &[0], &[1], &[MAX], &[0, 1], &[MAX, MAX, 7]] {
+        let a = bn(limbs);
+        let b = bn(limbs);
+        assert!(a == a.clone(), "{:?}", limbs);
+        assert!(a == b && b == a, "{:?}", limbs);
+    }
+}
+
+#[test]
+fn eq_zero_has_one_representation() {
+    let z = bn(&[]);
+    assert!(bn(&[0]) == z);
+    assert!(bn(&[0, 0, 0]) == z);
+    assert!(BigNum::zero_with_capacity(256) == z);
+    assert!(z.limbs.is_empty());
+}
+
+#[test]
+fn eq_unnormalized_inputs() {
+    // Derived Eq is only correct if new_from_raw trims high zero limbs.
+    assert!(bn(&[5, 0, 0]) == bn(&[5]));
+    assert!(bn(&[MAX, 1, 0]) == bn(&[MAX, 1]));
+}
+
+#[test]
+fn eq_different_values() {
+    let pairs: [(&[u64], &[u64]); 7] = [
+        (&[1], &[2]),
+        (&[], &[1]),
+        (&[0, 1], &[1]),
+        (&[1, 0, 1], &[1, 1]),
+        (&[MAX], &[MAX, MAX]),
+        (&[1, 2], &[2, 1]),
+        (&[MAX, 1], &[MAX, 2]),
+    ];
+    for (a, b) in pairs {
+        assert!(bn(a) != bn(b), "{:?} vs {:?}", a, b);
+        assert!(bn(b) != bn(a), "{:?} vs {:?}", b, a);
+    }
+}
+
+#[test]
+fn eq_matches_u128_reference() {
+    let values = u128_values(0x9E37_79B9_7F4A_7C15, 500);
+    for (i, &a) in values.iter().enumerate() {
+        for &b in [a, values[(i * 7 + 3) % values.len()]].iter() {
+            let (x, y) = (bn(&from_u128_limbs(a)), bn(&from_u128_limbs(b)));
+            assert_eq!(x == y, a == b, "{:#x} == {:#x}", a, b);
+        }
+    }
+}
+
+#[test]
+fn eq_results_of_different_operations() {
+    // 3 * 2^64 built three ways must compare equal
+    let a = bn(&[0, 3]);
+    let b = &bn(&[0, 1]) + &bn(&[0, 2]);
+    let c = &bn(&[3]) * &bn(&[0, 1]);
+    assert!(a == b, "{:?} vs {:?}", a.limbs, b.limbs);
+    assert!(a == c, "{:?} vs {:?}", a.limbs, c.limbs);
+    // carry that produces a top limb that later cancels out
+    assert!(&bn(&[MAX]) + &bn(&[1]) == bn(&[0, 1]));
+}
+
+// ---- Ord ------------------------------------------------------------------
+
+#[test]
+fn ord_zero_is_smallest() {
+    let z = bn(&[]);
+    assert_eq!(z.cmp(&bn(&[0, 0])), Ordering::Equal);
+    for limbs in [&[1][..], &[MAX], &[0, 1], &[0, 0, 1]] {
+        assert!(z < bn(limbs), "{:?}", limbs);
+        assert!(bn(limbs) > z, "{:?}", limbs);
+    }
+}
+
+#[test]
+fn ord_more_limbs_is_greater() {
+    assert!(bn(&[0, 1]) > bn(&[MAX]));
+    assert!(bn(&[0, 0, 1]) > bn(&[MAX, MAX]));
+    assert!(bn(&[MAX]) < bn(&[0, 1]));
+}
+
+#[test]
+fn ord_high_limb_decides() {
+    // A lexicographic compare from index 0 (derived Ord on little-endian
+    // limbs) gets all of these wrong.
+    assert!(bn(&[MAX, 1]) < bn(&[0, 2]));
+    assert!(bn(&[2, 5]) > bn(&[MAX, 4]));
+    assert!(bn(&[MAX, MAX, 1]) < bn(&[0, 0, 2]));
+    assert!(bn(&[1, 0, 7]) > bn(&[MAX, MAX, 6]));
+}
+
+#[test]
+fn ord_low_limb_decides_when_high_equal() {
+    assert!(bn(&[1, 5]) < bn(&[2, 5]));
+    assert!(bn(&[MAX, 0, 9]) > bn(&[MAX - 1, 0, 9]));
+}
+
+#[test]
+fn ord_unnormalized_inputs() {
+    assert_eq!(bn(&[5, 0, 0]).cmp(&bn(&[5])), Ordering::Equal);
+    assert!(bn(&[5, 0, 0]) < bn(&[6]));
+    assert!(bn(&[MAX, 0]) < bn(&[0, 1, 0, 0]));
+}
+
+#[test]
+fn ord_matches_u128_reference() {
+    let values = u128_values(0x2545_F491_4F6C_DD1D, 1000);
+    for (i, &a) in values.iter().enumerate() {
+        for &b in [a, a.wrapping_add(1), values[(i * 7 + 3) % values.len()]].iter() {
+            let (x, y) = (bn(&from_u128_limbs(a)), bn(&from_u128_limbs(b)));
+            assert_eq!(x.cmp(&y), a.cmp(&b), "cmp({:#x}, {:#x})", a, b);
+        }
+    }
+}
+
+#[test]
+fn ord_consistent_with_eq_and_partial_ord() {
+    let mut s = 0x0123_4567_89AB_CDEF;
+    for _ in 0..300 {
+        let la = (next_rand(&mut s) % 4) as usize;
+        let lb = (next_rand(&mut s) % 4) as usize;
+        let a = bn(&rand_limbs(&mut s, la));
+        // half of the time compare a value with a copy of itself
+        let b = if next_rand(&mut s) % 2 == 0 {
+            a.clone()
+        } else {
+            bn(&rand_limbs(&mut s, lb))
+        };
+        let ord = a.cmp(&b);
+        assert_eq!(a.partial_cmp(&b), Some(ord));
+        assert_eq!(b.cmp(&a), ord.reverse(), "antisymmetry");
+        assert_eq!(a == b, ord == Ordering::Equal, "Eq vs Ord");
+        assert_eq!(a < b, ord == Ordering::Less);
+        assert_eq!(a <= b, ord != Ordering::Greater);
+        assert_eq!(a > b, ord == Ordering::Greater);
+        assert_eq!(a >= b, ord != Ordering::Less);
+    }
+}
+
+#[test]
+fn ord_transitive() {
+    let mut s = 0x0F1E_2D3C_4B5A_6978;
+    for _ in 0..300 {
+        let mut v: Vec<BigNum> = (0..3)
+            .map(|_| {
+                let len = (next_rand(&mut s) % 3) as usize;
+                bn(&rand_limbs(&mut s, len))
+            })
+            .collect();
+        v.sort();
+        assert!(v[0] <= v[1] && v[1] <= v[2] && v[0] <= v[2]);
+    }
+}
+
+#[test]
+fn ord_sort_matches_u128_sort() {
+    let mut values = u128_values(0x1357_9BDF_2468_ACE0, 500);
+    let mut nums: Vec<BigNum> = values.iter().map(|&x| bn(&from_u128_limbs(x))).collect();
+    values.sort();
+    nums.sort();
+    let want: Vec<BigNum> = values.iter().map(|&x| bn(&from_u128_limbs(x))).collect();
+    let got: Vec<&Vec<u64>> = nums.iter().map(|n| &n.limbs).collect();
+    let want: Vec<&Vec<u64>> = want.iter().map(|n| &n.limbs).collect();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn ord_successor_is_greater() {
+    let mut s = 0xDEAD_BEEF_CAFE_F00D;
+    for len in 0..5 {
+        for _ in 0..20 {
+            let a = bn(&rand_limbs(&mut s, len));
+            let b = &a + &bn(&[1]);
+            assert!(a < b, "{:?}", a.limbs);
+            assert_eq!(std::cmp::max(a.clone(), b.clone()).limbs, b.limbs);
+            assert_eq!(std::cmp::min(a.clone(), b.clone()).limbs, a.limbs);
+        }
+    }
+    // carry across all limbs
+    assert!(bn(&[MAX, MAX, MAX]) < &bn(&[MAX, MAX, MAX]) + &bn(&[1]));
+}
+
+// ---- Shl ------------------------------------------------------------------
+
+#[test]
+fn shl_zero_stays_zero() {
+    for &k in SHIFTS.iter() {
+        let r = shl(&bn(&[]), k);
+        assert!(r.limbs.is_empty(), "0 << {} gave {:?}", k, r.limbs);
+    }
+}
+
+#[test]
+fn shl_by_zero_is_identity() {
+    for limbs in [&[][..], &[1], &[MAX], &[1, 2, 3], &[MAX, MAX]] {
+        assert_eq!(shl(&bn(limbs), 0).limbs, bn(limbs).limbs, "{:?}", limbs);
+    }
+}
+
+#[test]
+fn shl_limb_boundaries() {
+    let cases: [(&[u64], usize, &[u64]); 13] = [
+        (&[1], 1, &[2]),
+        (&[1], 63, &[1 << 63]),
+        (&[1], 64, &[0, 1]),
+        (&[1], 65, &[0, 2]),
+        (&[1], 127, &[0, 1 << 63]),
+        (&[1], 128, &[0, 0, 1]),
+        // top bit carried out into a new limb
+        (&[1 << 63], 1, &[0, 1]),
+        (&[MAX], 1, &[MAX - 1, 1]),
+        (&[MAX], 63, &[1 << 63, MAX >> 1]),
+        (&[MAX], 64, &[0, MAX]),
+        (&[MAX, MAX], 128, &[0, 0, MAX, MAX]),
+        (&[MAX, MAX], 1, &[MAX - 1, MAX, 1]),
+        (&[1, 0, 1], 64, &[0, 1, 0, 1]),
+    ];
+    for (a, k, want) in cases {
+        assert_eq!(shl(&bn(a), k).limbs, bn(want).limbs, "{:?} << {}", a, k);
+    }
+}
+
+#[test]
+fn shl_matches_u128_reference() {
+    for &a in u128_values(0x9E37_79B9_7F4A_7C15, 300).iter() {
+        for k in 0..128usize {
+            // only shifts that do not overflow u128
+            if a != 0 && k > a.leading_zeros() as usize {
+                continue;
+            }
+            let got = shl(&bn(&from_u128_limbs(a)), k);
+            assert_eq!(got.limbs, bn(&from_u128_limbs(a << k)).limbs, "{:#x} << {}", a, k);
+        }
+    }
+}
+
+#[test]
+fn shl_matches_bit_reference() {
+    let mut s = 0xA5A5_5A5A_A5A5_5A5A;
+    for len in 0..5 {
+        for _ in 0..20 {
+            let a = rand_limbs(&mut s, len);
+            let random_k = (next_rand(&mut s) % 400) as usize;
+            for &k in SHIFTS.iter().chain([random_k].iter()) {
+                assert_eq!(shl(&bn(&a), k).limbs, ref_shl(&a, k), "{:?} << {}", a, k);
+            }
+        }
+    }
+}
+
+#[test]
+fn shl_equals_mul_by_power_of_two() {
+    let mut s = 0x1234_5678_9ABC_DEF0;
+    for len in 0..4 {
+        let a = bn(&rand_limbs(&mut s, len));
+        for &k in SHIFTS.iter() {
+            let pow = bn(&ref_shl(&[1], k));
+            assert_eq!(shl(&a, k).limbs, (&a * &pow).limbs, "{:?} << {}", a.limbs, k);
+        }
+    }
+}
+
+#[test]
+fn shl_composes() {
+    let mut s = 0x0BAD_F00D_DEAD_C0DE;
+    for _ in 0..100 {
+        let len = (next_rand(&mut s) % 4) as usize;
+        let a = bn(&rand_limbs(&mut s, len));
+        let j = (next_rand(&mut s) % 200) as usize;
+        let k = (next_rand(&mut s) % 200) as usize;
+        assert_eq!(shl(&shl(&a, j), k).limbs, shl(&a, j + k).limbs, "{:?} << {} << {}", a.limbs, j, k);
+    }
+}
+
+#[test]
+fn shl_bits_and_normalization() {
+    let mut s = 0xFACE_B00C_1234_5678;
+    for len in 1..5 {
+        for _ in 0..20 {
+            let a = bn(&rand_limbs(&mut s, len));
+            if a.bits() == 0 {
+                continue;
+            }
+            for &k in SHIFTS.iter() {
+                let r = shl(&a, k);
+                assert_eq!(r.bits(), a.bits() + k, "bits({:?} << {})", a.limbs, k);
+                assert_ne!(r.limbs.last(), Some(&0), "not normalized");
+            }
+        }
+    }
+}
+
+#[test]
+fn shl_unnormalized_input() {
+    assert_eq!(shl(&bn(&[5, 0, 0]), 1).limbs, vec![10]);
+    assert_eq!(shl(&bn(&[1 << 63, 0]), 1).limbs, vec![0, 1]);
+    assert_eq!(shl(&bn(&[0, 0]), 64).limbs, Vec::<u64>::new());
+}
+
+#[test]
+fn shl_operand_is_not_modified() {
+    let a = bn(&[MAX, 1]);
+    let _ = shl(&a, 70);
+    assert_eq!(a.limbs, vec![MAX, 1]);
+}
+
+// ---- Shr ------------------------------------------------------------------
+
+#[test]
+fn shr_zero_stays_zero() {
+    for &k in SHIFTS.iter() {
+        assert!(shr(&bn(&[]), k).limbs.is_empty(), "0 >> {}", k);
+    }
+}
+
+#[test]
+fn shr_by_zero_is_identity() {
+    for limbs in [&[][..], &[1], &[MAX], &[1, 2, 3], &[MAX, MAX]] {
+        assert_eq!(shr(&bn(limbs), 0).limbs, bn(limbs).limbs, "{:?}", limbs);
+    }
+}
+
+#[test]
+fn shr_limb_boundaries() {
+    let cases: [(&[u64], usize, &[u64]); 14] = [
+        (&[2], 1, &[1]),
+        (&[1], 1, &[]),
+        (&[5], 2, &[1]),
+        (&[5], 3, &[]),
+        (&[1 << 63], 63, &[1]),
+        (&[0, 1], 1, &[1 << 63]),
+        (&[0, 1], 64, &[1]),
+        (&[0, 1], 65, &[]),
+        (&[MAX, 1], 1, &[MAX]),
+        (&[MAX, MAX], 64, &[MAX]),
+        (&[MAX, MAX], 127, &[1]),
+        (&[MAX, MAX], 128, &[]),
+        (&[0, 1 << 63], 127, &[1]),
+        (&[1, 0, 1], 64, &[0, 1]),
+    ];
+    for (a, k, want) in cases {
+        assert_eq!(shr(&bn(a), k).limbs, bn(want).limbs, "{:?} >> {}", a, k);
+    }
+}
+
+#[test]
+fn shr_by_more_than_bits_gives_zero() {
+    for limbs in [&[1][..], &[MAX], &[MAX, MAX], &[1, 2, 3]] {
+        let a = bn(limbs);
+        for k in [a.bits(), a.bits() + 1, a.bits() + 64, 1000, usize::MAX] {
+            assert!(shr(&a, k).limbs.is_empty(), "{:?} >> {}", limbs, k);
+        }
+    }
+}
+
+#[test]
+fn shr_matches_u128_reference() {
+    for &a in u128_values(0x2545_F491_4F6C_DD1D, 300).iter() {
+        for k in 0..130usize {
+            let want = if k >= 128 { 0 } else { a >> k };
+            let got = shr(&bn(&from_u128_limbs(a)), k);
+            assert_eq!(got.limbs, bn(&from_u128_limbs(want)).limbs, "{:#x} >> {}", a, k);
+        }
+    }
+}
+
+#[test]
+fn shr_matches_bit_reference() {
+    let mut s = 0x5A5A_A5A5_5A5A_A5A5;
+    for len in 0..5 {
+        for _ in 0..20 {
+            let a = rand_limbs(&mut s, len);
+            let random_k = (next_rand(&mut s) % 400) as usize;
+            for &k in SHIFTS.iter().chain([random_k].iter()) {
+                assert_eq!(shr(&bn(&a), k).limbs, ref_shr(&a, k), "{:?} >> {}", a, k);
+            }
+        }
+    }
+}
+
+#[test]
+fn shr_composes() {
+    let mut s = 0xC0FF_EE00_1234_ABCD;
+    for _ in 0..100 {
+        let len = (next_rand(&mut s) % 5) as usize;
+        let a = bn(&rand_limbs(&mut s, len));
+        let j = (next_rand(&mut s) % 200) as usize;
+        let k = (next_rand(&mut s) % 200) as usize;
+        assert_eq!(shr(&shr(&a, j), k).limbs, shr(&a, j + k).limbs, "{:?} >> {} >> {}", a.limbs, j, k);
+    }
+}
+
+#[test]
+fn shr_bits_and_normalization() {
+    let mut s = 0x8BAD_F00D_8BAD_F00D;
+    for len in 0..5 {
+        for _ in 0..20 {
+            let a = bn(&rand_limbs(&mut s, len));
+            for &k in SHIFTS.iter() {
+                let r = shr(&a, k);
+                assert_eq!(r.bits(), a.bits().saturating_sub(k), "bits({:?} >> {})", a.limbs, k);
+                assert_ne!(r.limbs.last(), Some(&0), "not normalized");
+            }
+        }
+    }
+}
+
+#[test]
+fn shr_unnormalized_input() {
+    assert_eq!(shr(&bn(&[10, 0, 0]), 1).limbs, vec![5]);
+    assert_eq!(shr(&bn(&[0, 1, 0]), 64).limbs, vec![1]);
+    assert!(shr(&bn(&[5, 0, 0]), 64).limbs.is_empty());
+}
+
+#[test]
+fn shr_operand_is_not_modified() {
+    let a = bn(&[MAX, 1]);
+    let _ = shr(&a, 70);
+    assert_eq!(a.limbs, vec![MAX, 1]);
+}
+
+// ---- Shl + Shr together ---------------------------------------------------
+
+#[test]
+fn shr_undoes_shl() {
+    let mut s = 0x7777_3333_1111_9999;
+    for len in 0..5 {
+        for _ in 0..20 {
+            let a = bn(&rand_limbs(&mut s, len));
+            for &k in SHIFTS.iter() {
+                assert_eq!(shr(&shl(&a, k), k).limbs, a.limbs, "({:?} << {}) >> {}", a.limbs, k, k);
+            }
+        }
+    }
+}
+
+#[test]
+fn shl_after_shr_clears_low_bits() {
+    let mut s = 0x4242_4242_1337_1337;
+    for len in 0..5 {
+        for _ in 0..20 {
+            let a = rand_limbs(&mut s, len);
+            for &k in SHIFTS.iter() {
+                // reference: a with its k lowest bits set to zero
+                let mut bits = to_bits(&a);
+                bits.iter_mut().take(k).for_each(|b| *b = false);
+                let want = from_bits(&bits);
+                assert_eq!(shl(&shr(&bn(&a), k), k).limbs, want, "{:?} >> {} << {}", a, k, k);
+            }
+        }
+    }
+}

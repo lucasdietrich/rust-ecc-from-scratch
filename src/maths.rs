@@ -10,22 +10,24 @@ pub trait Scalar {
     fn iter_bits_big(&self) -> impl BitsIterator;
 }
 
+// computes P * P * ... (k times) ... * P
+// with multiply then add technique
 pub fn group_scalar_pow<S, E>(k: &S, p: &E) -> E
 where
     S: Scalar,
     E: GroupElem,
 {
     let iter = k.iter_bits_big();
-    let mut m = E::ZERO;
+    let mut q = E::ZERO;
 
     for bit in iter {
-        m = m.op(&m);
+        q = q.op(&q);
 
         // not constant time
         if bit {
-            m = m.op(p)
+            q = q.op(p)
         }
     }
 
-    m
+    q
 }

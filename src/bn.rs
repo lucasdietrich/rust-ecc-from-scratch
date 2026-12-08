@@ -1,7 +1,5 @@
 use std::{
-    fmt::Display,
-    iter::zip,
-    ops::{Add, Div, Mul, Rem},
+    cmp::Ordering, fmt::Display, iter::zip, ops::{Add, Div, Mul, Rem, Shl, Shr},
 };
 
 use rand::RngExt;
@@ -10,6 +8,7 @@ pub type Bn = BigNum;
 
 pub const LIMB_SIZE_BITS: usize = size_of::<u64>() * 8;
 
+#[derive(Clone, PartialEq, Eq)]
 pub struct BigNum {
     limbs: Vec<u64>, // lsb first (msb is non-zero)
 }
@@ -35,19 +34,19 @@ impl BigNum {
             *top >>= extra;
         }
 
-        // Normalize: no trailing zero limbs.
-        while limbs.last() == Some(&0) {
-            limbs.pop();
-        }
         BigNum::new_from_raw(limbs)
     }
 
-    pub fn new_from_raw(mut limbs: Vec<u64>) -> BigNum {
-        while limbs.last() == Some(&0) {
-            limbs.pop();
-        }
+    pub fn new_from_raw(limbs: Vec<u64>) -> BigNum {
+        let mut bn = BigNum { limbs };
 
-        BigNum { limbs }
+        bn.normalize();
+        
+        bn
+    }
+
+    pub fn is_zero(&self) -> bool {
+        self.bits() == 0
     }
 
     // length in term of limbs
@@ -70,13 +69,42 @@ impl BigNum {
     pub fn bits_iter(&self) -> BigNumBitsIter<'_> {
         BigNumBitsIter::new(self)
     }
+
+    fn normalize(&mut self) {
+        // Normalize: no trailing zero limbs.
+        while self.limbs.last() == Some(&0) {
+            self.limbs.pop();
+        }
+    }
+
+    pub fn clear(&mut self, dealloc: bool) {
+        if dealloc {
+            self.limbs = vec![]
+        } else {
+            self.limbs.truncate(0);
+        }
+    }
 }
 
 // impl ~
 // impl -
 // impl Rem
-// impl >>
-// impl <<
+
+// impl Div<&BigNum> for &BigNum {
+//     type Output = BigNum;
+
+//     fn div(self, rhs: &BigNum) -> Self::Output {
+        
+//     }
+// }
+
+// impl Rem<&BigNum> for &BigNum {
+//     type Output = BigNum;
+
+//     fn rem(self, rhs: &BigNum) -> Self::Output {
+            // compute self - q*rhs, q = self/rhs
+//     }
+// }
 
 impl Add<&BigNum> for &BigNum {
     type Output = BigNum;
@@ -154,12 +182,90 @@ impl Mul<&BigNum> for &BigNum {
     }
 }
 
+impl Shr<usize> for BigNum {
+    type Output = BigNum;
+
+    fn shr(mut self, rhs: usize) -> Self::Output {
+        if self.is_zero() {
+            return self
+        }
+
+        let rhs = rhs.min(self.bits());
+
+        let limbs_shift = rhs / LIMB_SIZE_BITS;
+        let bits_shift = rhs % LIMB_SIZE_BITS;
+
+        // todo optimize passes: 1 pass
+        self.limbs.drain(0..limbs_shift);
+
+        if bits_shift != 0 {
+            // second pass
+            self.limbs.iter_mut().rev().fold(0, |high_bits, l| {
+                let new_hb = *l << (LIMB_SIZE_BITS - bits_shift);
+                *l = high_bits | (*l >> bits_shift);
+                new_hb
+            });
+        }
+
+        self.normalize();
+        self
+    }
+}
+
+impl Shl<usize> for BigNum {
+    type Output = BigNum;
+
+    fn shl(self, rhs: usize) -> Self::Output {
+        if self.is_zero() {
+            return self
+        }
+
+        let limbs_shift = rhs / LIMB_SIZE_BITS;
+        let bits_shift = rhs % LIMB_SIZE_BITS;
+
+        let mut out = BigNum::zero_with_capacity(self.capacity_bits() + rhs);
+        out.limbs.resize(limbs_shift, 0);
+
+        if bits_shift != 0 {
+            let mut low_bits = 0;
+            for l in self.limbs {
+                let new = l << bits_shift | low_bits;
+                out.limbs.push(new);
+                low_bits = l >> (LIMB_SIZE_BITS - bits_shift);
+            }
+            if low_bits != 0 {
+                out.limbs.push(low_bits);
+            }
+        } else {
+            out.limbs.extend(self.limbs);
+        }
+
+        out
+    }
+}
+
+
+impl Ord for BigNum {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.limbs
+            .len()
+            .cmp(&other.limbs.len())
+            .then_with(|| self.limbs.iter().rev().cmp(other.limbs.iter().rev()))
+    }
+}
+
+impl PartialOrd for BigNum {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 impl Display for BigNum {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let bits = self.bits();
         write!(f, "[{} / {}]:\t", bits, self.capacity_bits())?;
-        for (i, b) in self.bits_iter().rev().enumerate() {
-            if i != 0 && (bits - i) % 8 == 0 {
+        for (i, b) in self.bits_iter().enumerate() {
+            if i != 0 && i % 8 == 0 {
                 f.write_str(" ")?;
             }
             f.write_str(if b { "1" } else { "0" })?;
