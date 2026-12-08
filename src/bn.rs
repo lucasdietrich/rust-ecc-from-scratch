@@ -186,11 +186,10 @@ impl Shr<usize> for BigNum {
     type Output = BigNum;
 
     fn shr(mut self, rhs: usize) -> Self::Output {
-        if self.is_zero() {
-            return self
+        if rhs >= self.bits() {
+            self.limbs.clear();
+            return self;
         }
-
-        let rhs = rhs.min(self.bits());
 
         let limbs_shift = rhs / LIMB_SIZE_BITS;
         let bits_shift = rhs % LIMB_SIZE_BITS;
@@ -212,6 +211,7 @@ impl Shr<usize> for BigNum {
     }
 }
 
+// try to avoid allocating
 impl Shl<usize> for BigNum {
     type Output = BigNum;
 
