@@ -1,5 +1,3 @@
-use std::fmt::Display;
-
 use crate::{bits::BitsIterator};
 
 pub trait GroupElem: Sized {

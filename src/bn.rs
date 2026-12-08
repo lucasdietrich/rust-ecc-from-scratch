@@ -4,7 +4,7 @@ use std::{
 
 use rand::RngExt;
 
-use crate::{bits::BitsIterator, maths::{Group, Monoid, Scalar, Semigroup, group_scalar_pow}};
+use crate::{bits::BitsIterator, maths::{Monoid, Scalar, Semigroup, group_scalar_pow}};
 
 pub type Bn = BigNum;
 
@@ -213,7 +213,7 @@ impl Mul<&BigNum> for &BigNum {
 
         let mut m = BigNum::zero_with_capacity(capacity);
         for (kn, k) in small.limbs.iter().enumerate() {
-            let partial_mul = one_limb_mult(&big, *k, kn);
+            let partial_mul = one_limb_mult(big, *k, kn);
             m = m.add(&partial_mul);
         }
 
