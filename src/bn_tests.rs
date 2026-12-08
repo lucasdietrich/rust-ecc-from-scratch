@@ -7,7 +7,7 @@ use super::*;
 const MAX: u64 = u64::MAX;
 
 fn bn(limbs: &[u64]) -> BigNum {
-    BigNum::new_from_raw(limbs.to_vec())
+    BigNum::new(limbs.to_vec())
 }
 
 // Checks a + b and b + a.
@@ -138,7 +138,7 @@ fn matches_u128_reference() {
 
 /// How to get the bits iterator of a BigNum.
 fn iter_of(n: &BigNum) -> impl BitsIterator + '_ {
-    n.bits_iter()
+    n.bits_iter_lsb()
 }
 
 /// true: the iterator yields the least significant bit first.
@@ -1194,6 +1194,343 @@ fn shl_after_shr_clears_low_bits() {
                 let want = from_bits(&bits);
                 assert_eq!(shl(&shr(&bn(&a), k), k).limbs, want, "{:?} >> {} << {}", a, k, k);
             }
+        }
+    }
+}
+// ---- Sub tests ------------------------------------------------------------
+//
+// Append to the existing test module. Reuses `bn`, `MAX`, `next_rand`,
+// `rand_limbs`, `u128_values`, `from_u128_limbs`, `ref_mul`, `ref_shl` and
+// `SHIFTS` from above. Test names are prefixed with `sub_`.
+//
+// Assumed policy: BigNum is unsigned, so `a - b` panics when a < b, and
+// `checked_sub` returns None instead.
+
+// ---- Adapt these two items to your API ----------------------------------
+
+fn sub(a: &BigNum, b: &BigNum) -> BigNum {
+    a - b
+}
+
+/// Emulated with Ord + Sub until BigNum has its own checked_sub.
+/// When you add one, replace the body with `a.checked_sub(b)`.
+fn checked_sub(a: &BigNum, b: &BigNum) -> Option<BigNum> {
+    if a < b { None } else { Some(a - b) }
+}
+
+// ---- Helpers --------------------------------------------------------------
+
+// Checks a - b == expected, through both the operator and checked_sub.
+fn assert_diff(a: &[u64], b: &[u64], expected: &[u64]) {
+    let (x, y) = (bn(a), bn(b));
+    let expected = bn(expected).limbs;
+    assert_eq!(sub(&x, &y).limbs, expected, "{:?} - {:?}", a, b);
+    assert_eq!(
+        checked_sub(&x, &y).map(|r| r.limbs),
+        Some(expected),
+        "checked_sub({:?}, {:?})",
+        a,
+        b
+    );
+}
+
+/// Random pair (big, small) with big >= small, of random lengths up to 5 limbs.
+fn rand_ordered_pair(s: &mut u64) -> (BigNum, BigNum) {
+    let la = (next_rand(s) % 6) as usize;
+    let lb = (next_rand(s) % 6) as usize;
+    let a = bn(&rand_limbs(s, la));
+    let b = bn(&rand_limbs(s, lb));
+    if a >= b { (a, b) } else { (b, a) }
+}
+
+// ---- Basics ---------------------------------------------------------------
+
+#[test]
+fn sub_zero_minus_zero() {
+    assert_diff(&[], &[], &[]);
+    assert_diff(&[0], &[0, 0], &[]);
+    let z = BigNum::zero_with_capacity(256);
+    assert!(sub(&z, &z).limbs.is_empty());
+}
+
+#[test]
+fn sub_zero_is_identity() {
+    assert_diff(&[42], &[], &[42]);
+    assert_diff(&[1, 2, 3], &[], &[1, 2, 3]);
+    assert_diff(&[MAX, MAX], &[0, 0], &[MAX, MAX]);
+}
+
+#[test]
+fn sub_self_is_zero() {
+    for limbs in [&[][..], &[1], &[MAX], &[0, 1], &[1, 2, 3], &[MAX, MAX, MAX]] {
+        let a = bn(limbs);
+        let r = sub(&a, &a);
+        assert!(r.limbs.is_empty(), "{:?} - itself gave {:?}", limbs, r.limbs);
+    }
+}
+
+#[test]
+fn sub_single_limb_no_borrow() {
+    assert_diff(&[3], &[1], &[2]);
+    assert_diff(&[MAX], &[1], &[MAX - 1]);
+    assert_diff(&[MAX], &[MAX - 1], &[1]);
+    assert_diff(&[1], &[1], &[]);
+}
+
+// ---- Borrows --------------------------------------------------------------
+
+#[test]
+fn sub_borrow_from_next_limb() {
+    assert_diff(&[0, 1], &[1], &[MAX]);
+    assert_diff(&[0, 2], &[1], &[MAX, 1]);
+    assert_diff(&[5, 1], &[6], &[MAX]);
+}
+
+#[test]
+fn sub_borrow_chain_through_many_limbs() {
+    assert_diff(&[0, 0, 1], &[1], &[MAX, MAX]);
+    assert_diff(&[0, 0, 0, 1], &[1], &[MAX, MAX, MAX]);
+    assert_diff(&[0, 0, 0, 8], &[1], &[MAX, MAX, MAX, 7]);
+}
+
+#[test]
+fn sub_borrow_in_and_out_on_same_limb() {
+    // middle limb: 0 - MAX - borrow wraps and borrows again
+    assert_diff(&[0, 0, 1], &[MAX, MAX], &[1]);
+    // middle limb: 0 - 0 - borrow wraps
+    assert_diff(&[0, 0, 1], &[1, 0], &[MAX, MAX]);
+    assert_diff(&[MAX - 1, MAX, 1], &[MAX, MAX], &[MAX, MAX]);
+}
+
+#[test]
+fn sub_borrow_stops_early() {
+    // borrow absorbed by the second limb, upper limbs untouched
+    assert_diff(&[0, 5, 7, 9], &[1], &[MAX, 4, 7, 9]);
+    assert_diff(&[0, 1, MAX, MAX], &[1], &[MAX, 0, MAX, MAX]);
+}
+
+// ---- Normalization --------------------------------------------------------
+
+#[test]
+fn sub_result_collapses_limbs() {
+    assert_diff(&[5, 7, 9], &[4, 7, 9], &[1]);
+    assert_diff(&[MAX, MAX, MAX], &[MAX - 1, MAX, MAX], &[1]);
+    assert_diff(&[0, 0, 1], &[MAX, MAX], &[1]);
+    // top limb cancels, middle limb survives
+    assert_diff(&[1, 2, 3], &[0, 1, 3], &[1, 1]);
+    // top limb goes to zero through the borrow
+    assert_diff(&[0, 1], &[1], &[MAX]);
+}
+
+#[test]
+fn sub_different_lengths() {
+    assert_diff(&[11, 2, 3, 4], &[10], &[1, 2, 3, 4]);
+    // inverse of the Add test [5, 0, 9] + [MAX, MAX] = [4, 0, 10]
+    assert_diff(&[4, 0, 10], &[MAX, MAX], &[5, 0, 9]);
+    assert_diff(&[4, 0, 10], &[5, 0, 9], &[MAX, MAX]);
+}
+
+#[test]
+fn sub_unnormalized_inputs() {
+    assert_diff(&[8, 0, 0, 0], &[3], &[5]);
+    assert_diff(&[8], &[3, 0, 0], &[5]);
+    assert_diff(&[3, 0], &[3, 0, 0], &[]);
+    assert_diff(&[0, 1, 0], &[1, 0], &[MAX]);
+}
+
+#[test]
+fn sub_result_is_normalized() {
+    let mut s = 0xA5A5_5A5A_A5A5_5A5A;
+    for _ in 0..500 {
+        let (a, b) = rand_ordered_pair(&mut s);
+        let r = sub(&a, &b);
+        assert_ne!(r.limbs.last(), Some(&0), "{:?} - {:?} not normalized", a.limbs, b.limbs);
+        assert!(r.bits() <= a.bits(), "{:?} - {:?}", a.limbs, b.limbs);
+    }
+}
+
+// ---- Operands -------------------------------------------------------------
+
+#[test]
+fn sub_operands_are_not_modified() {
+    let a = bn(&[0, 0, 1]);
+    let b = bn(&[1, MAX]);
+    let _ = sub(&a, &b);
+    let _ = checked_sub(&a, &b);
+    let _ = checked_sub(&b, &a);
+    assert_eq!(a.limbs, vec![0, 0, 1]);
+    assert_eq!(b.limbs, vec![1, MAX]);
+}
+
+// ---- References -----------------------------------------------------------
+
+#[test]
+fn sub_matches_u128_reference() {
+    let values = u128_values(0x9E37_79B9_7F4A_7C15, 1000);
+    for (i, &x) in values.iter().enumerate() {
+        for &y in [x, x.saturating_sub(1), values[(i * 7 + 3) % values.len()]].iter() {
+            let (a, b) = if x >= y { (x, y) } else { (y, x) };
+            let got = sub(&bn(&from_u128_limbs(a)), &bn(&from_u128_limbs(b)));
+            assert_eq!(got.limbs, bn(&from_u128_limbs(a - b)).limbs, "{:#x} - {:#x}", a, b);
+        }
+    }
+}
+
+#[test]
+fn sub_undoes_add() {
+    // Independent of any reference: relies only on Add, which is tested above.
+    let mut s = 0x2545_F491_4F6C_DD1D;
+    for la in 0..6 {
+        for lb in 0..6 {
+            for _ in 0..20 {
+                let a = bn(&rand_limbs(&mut s, la));
+                let b = bn(&rand_limbs(&mut s, lb));
+                let sum = &a + &b;
+                assert_eq!(sub(&sum, &b).limbs, a.limbs, "({:?} + {:?}) - b", a.limbs, b.limbs);
+                assert_eq!(sub(&sum, &a).limbs, b.limbs, "({:?} + {:?}) - a", a.limbs, b.limbs);
+            }
+        }
+    }
+}
+
+#[test]
+fn sub_then_add_gives_back_minuend() {
+    let mut s = 0x0123_4567_89AB_CDEF;
+    for _ in 0..500 {
+        let (a, b) = rand_ordered_pair(&mut s);
+        let d = sub(&a, &b);
+        assert_eq!((&d + &b).limbs, a.limbs, "({:?} - {:?}) + b", a.limbs, b.limbs);
+        // a - (a - b) == b
+        assert_eq!(sub(&a, &d).limbs, b.limbs, "{:?} - ({:?} - b)", a.limbs, b.limbs);
+    }
+}
+
+#[test]
+fn sub_result_order() {
+    let mut s = 0x0F1E_2D3C_4B5A_6978;
+    for _ in 0..500 {
+        let (a, b) = rand_ordered_pair(&mut s);
+        let d = sub(&a, &b);
+        assert!(d <= a, "{:?} - {:?}", a.limbs, b.limbs);
+        if b.limbs.is_empty() {
+            assert!(d == a);
+        } else {
+            assert!(d < a, "{:?} - {:?}", a.limbs, b.limbs);
+        }
+    }
+}
+
+#[test]
+fn sub_successive_subtractions() {
+    // (a - b) - c == a - (b + c)
+    let mut s = 0x1357_9BDF_2468_ACE0;
+    for _ in 0..300 {
+        let la = 3 + (next_rand(&mut s) % 3) as usize;
+        let a = bn(&rand_limbs(&mut s, la));
+        let b = bn(&rand_limbs(&mut s, 2));
+        let c = bn(&rand_limbs(&mut s, 2));
+        if a < &b + &c {
+            continue;
+        }
+        let left = sub(&sub(&a, &b), &c);
+        let right = sub(&a, &(&b + &c));
+        assert_eq!(left.limbs, right.limbs);
+    }
+}
+
+#[test]
+fn sub_mul_distributes() {
+    // a * (2^k) - a == a * (2^k - 1)
+    let mut s = 0xDEAD_BEEF_CAFE_F00D;
+    for len in 0..4 {
+        let a = bn(&rand_limbs(&mut s, len));
+        for &k in SHIFTS.iter() {
+            let pow = bn(&ref_shl(&[1], k));
+            let pow_minus_one = sub(&pow, &bn(&[1]));
+            let left = sub(&(&a * &pow), &a);
+            let right = bn(&ref_mul(&a.limbs, &pow_minus_one.limbs));
+            assert_eq!(left.limbs, right.limbs, "{:?} * (2^{} - 1)", a.limbs, k);
+        }
+    }
+}
+
+#[test]
+fn sub_power_of_two_minus_one_is_all_ones() {
+    // 2^k - 1 has exactly k bits, all set
+    for k in [1usize, 2, 63, 64, 65, 127, 128, 129, 192, 300] {
+        let pow = bn(&ref_shl(&[1], k));
+        let r = sub(&pow, &bn(&[1]));
+        assert_eq!(r.bits(), k, "2^{} - 1", k);
+        let ones: u32 = r.limbs.iter().map(|l| l.count_ones()).sum();
+        assert_eq!(ones as usize, k, "2^{} - 1", k);
+    }
+}
+
+// ---- Underflow ------------------------------------------------------------
+
+#[test]
+#[should_panic]
+fn sub_underflow_panics_single_limb() {
+    let _ = sub(&bn(&[1]), &bn(&[2]));
+}
+
+#[test]
+#[should_panic]
+fn sub_underflow_panics_zero_minus_one() {
+    let _ = sub(&bn(&[]), &bn(&[1]));
+}
+
+#[test]
+#[should_panic]
+fn sub_underflow_panics_shorter_minuend() {
+    let _ = sub(&bn(&[MAX]), &bn(&[0, 1]));
+}
+
+#[test]
+#[should_panic]
+fn sub_underflow_panics_same_length_high_limb() {
+    // the low limb is bigger, the high limb decides
+    let _ = sub(&bn(&[MAX, 1]), &bn(&[0, 2]));
+}
+
+#[test]
+#[should_panic]
+fn sub_underflow_panics_by_one() {
+    let _ = sub(&bn(&[MAX, MAX, 7]), &bn(&[0, 0, 8]));
+}
+
+#[test]
+fn sub_checked_returns_none_on_underflow() {
+    let cases: [(&[u64], &[u64]); 7] = [
+        (&[1], &[2]),
+        (&[], &[1]),
+        (&[MAX], &[0, 1]),
+        (&[MAX, 1], &[0, 2]),
+        (&[5, 0, 0], &[6]),
+        (&[MAX, MAX, MAX], &[0, 0, 0, 1]),
+        (&[0, 0, 1], &[1, 0, 1]),
+    ];
+    for (a, b) in cases {
+        assert!(checked_sub(&bn(a), &bn(b)).is_none(), "{:?} - {:?}", a, b);
+    }
+}
+
+#[test]
+fn sub_checked_equal_operands_give_zero() {
+    for limbs in [&[][..], &[1], &[MAX, MAX], &[5, 0, 0]] {
+        let r = checked_sub(&bn(limbs), &bn(limbs)).map(|r| r.limbs);
+        assert_eq!(r, Some(vec![]), "{:?}", limbs);
+    }
+}
+
+#[test]
+fn sub_checked_matches_u128_reference() {
+    let values = u128_values(0x8BAD_F00D_8BAD_F00D, 1000);
+    for (i, &a) in values.iter().enumerate() {
+        for &b in [a, a.wrapping_add(1), values[(i * 7 + 3) % values.len()]].iter() {
+            let got = checked_sub(&bn(&from_u128_limbs(a)), &bn(&from_u128_limbs(b)));
+            let want = a.checked_sub(b).map(|d| bn(&from_u128_limbs(d)).limbs);
+            assert_eq!(got.map(|r| r.limbs), want, "checked_sub({:#x}, {:#x})", a, b);
         }
     }
 }

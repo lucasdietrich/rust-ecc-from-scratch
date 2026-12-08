@@ -7,7 +7,8 @@ pub trait GroupElem: Sized {
 }
 
 pub trait Scalar {
-    fn iter_bits_big(&self) -> impl BitsIterator;
+    // iterate bits starting with most significant bits
+    fn iter_bits_msb(&self) -> impl BitsIterator;
 }
 
 // computes P * P * ... (k times) ... * P
@@ -17,7 +18,7 @@ where
     S: Scalar,
     E: GroupElem,
 {
-    let iter = k.iter_bits_big();
+    let iter = k.iter_bits_msb();
     let mut q = E::ZERO;
 
     for bit in iter {
@@ -31,3 +32,8 @@ where
 
     q
 }
+
+
+#[cfg(test)]
+#[path = "maths_tests.rs"]
+mod tests;

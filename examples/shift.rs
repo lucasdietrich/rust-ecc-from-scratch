@@ -1,7 +1,7 @@
 use crypto::bn::BigNum;
 
 fn main() {
-    let mut a = BigNum::new_from_raw(vec![0xFF00FF00, 0x5]);
+    let mut a = BigNum::new(vec![0xFF00FF00, 0x5]);
     let zero = BigNum::zero();
     println!("{}", zero == a.clone() >> a.bits());
 
@@ -15,7 +15,7 @@ fn main() {
         println!("{} is zero: {}", a, a == zero);
     }
 
-    let b = BigNum::new_from_raw(vec![0xFF00FF00, 0x4]);
+    let b = BigNum::new(vec![0xFF00FF00, 0x4]);
 
     println!("{}", a > b)
 }

@@ -6,7 +6,7 @@ use crypto::{
 pub struct S(u64);
 
 impl Scalar for S {
-    fn iter_bits_big(&self) -> impl BitsIterator {
+    fn iter_bits_msb(&self) -> impl BitsIterator {
         let n = self.0;
         (0..64).rev().map(move |i| (n >> i & 1) != 0)
     }

@@ -1,8 +1,10 @@
 use std::{
-    cmp::Ordering, fmt::Display, iter::zip, ops::{Add, Div, Mul, Rem, Shl, Shr},
+    cmp::Ordering, fmt::Display, iter::{Rev, zip}, ops::{Add, Div, Mul, Neg, Rem, Shl, Shr, Sub},
 };
 
 use rand::RngExt;
+
+use crate::{bits::BitsIterator, maths::Scalar};
 
 pub type Bn = BigNum;
 
@@ -16,6 +18,10 @@ pub struct BigNum {
 impl BigNum {
     pub fn zero() -> BigNum {
         BigNum::zero_with_capacity(0)
+    }
+
+    pub fn one() -> BigNum {
+        BigNum::new(vec![1])
     }
 
     pub fn zero_with_capacity(prealloc_bits: usize) -> BigNum {
@@ -34,10 +40,10 @@ impl BigNum {
             *top >>= extra;
         }
 
-        BigNum::new_from_raw(limbs)
+        BigNum::new(limbs)
     }
 
-    pub fn new_from_raw(limbs: Vec<u64>) -> BigNum {
+    pub fn new(limbs: Vec<u64>) -> BigNum {
         let mut bn = BigNum { limbs };
 
         bn.normalize();
@@ -66,8 +72,12 @@ impl BigNum {
         self.limbs.capacity() * LIMB_SIZE_BITS
     }
 
-    pub fn bits_iter(&self) -> BigNumBitsIter<'_> {
-        BigNumBitsIter::new(self)
+    pub fn bits_iter_lsb(&self) -> BigNumLsbBitsIter<'_> {
+        BigNumLsbBitsIter::new(self)
+    }
+
+    pub fn bits_iter_msb(&self) -> Rev<BigNumLsbBitsIter<'_>> {
+        BigNumLsbBitsIter::new(self).rev()
     }
 
     fn normalize(&mut self) {
@@ -106,6 +116,40 @@ impl BigNum {
 //     }
 // }
 
+impl Sub<&BigNum> for &BigNum {
+    type Output = BigNum;
+
+    fn sub(self, rhs: &BigNum) -> Self::Output {
+        if rhs.bits() > self.bits() {
+            panic!("cannot subtract with a bigger bignum");
+        }
+
+        let mut borrow = false;
+        let mut sub;
+
+        let mut s = BigNum::zero_with_capacity(rhs.bits());
+        for (l, r) in zip(self.limbs.iter(), rhs.limbs.iter()) {
+            (sub, borrow) = l.borrowing_sub(*r, borrow);
+            println!("{} - {} = {} (borrow {})", l, r, sub, borrow);
+            s.limbs.push(sub);
+        }
+
+        for i in rhs.len()..self.len() {
+            (sub, borrow) = self.limbs[i].borrowing_sub(0, borrow);
+            println!("{} - {} = {} (borrow {})", self.limbs[i], 0, sub, borrow);
+            s.limbs.push(sub);
+        }
+
+
+        if borrow {
+            panic!("cannot subtract with a bigger bignum");
+        }
+
+        s.normalize();
+        s
+    }
+}
+
 impl Add<&BigNum> for &BigNum {
     type Output = BigNum;
 
@@ -118,7 +162,7 @@ impl Add<&BigNum> for &BigNum {
         let mut carry = false;
         let mut sum;
 
-        let mut s = BigNum::zero_with_capacity(rhs.bits() + 1);
+        let mut s = BigNum::zero_with_capacity(big.bits() + 1);
         for (l, r) in zip(big.limbs.iter(), small.limbs.iter()) {
             (sum, carry) = l.carrying_add(*r, carry);
             s.limbs.push(sum);
@@ -264,7 +308,7 @@ impl Display for BigNum {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let bits = self.bits();
         write!(f, "[{} / {}]:\t", bits, self.capacity_bits())?;
-        for (i, b) in self.bits_iter().enumerate() {
+        for (i, b) in self.bits_iter_lsb().enumerate() {
             if i != 0 && i % 8 == 0 {
                 f.write_str(" ")?;
             }
@@ -274,15 +318,15 @@ impl Display for BigNum {
     }
 }
 
-pub struct BigNumBitsIter<'a> {
+pub struct BigNumLsbBitsIter<'a> {
     bn: &'a BigNum,
     front: usize,
     back: usize,
 }
 
-impl BigNumBitsIter<'_> {
-    fn new(bn: &BigNum) -> BigNumBitsIter<'_> {
-        BigNumBitsIter {
+impl BigNumLsbBitsIter<'_> {
+    fn new(bn: &BigNum) -> BigNumLsbBitsIter<'_> {
+        BigNumLsbBitsIter {
             bn,
             front: 0,
             back: bn.bits(),
@@ -297,7 +341,7 @@ impl BigNumBitsIter<'_> {
     }
 }
 
-impl Iterator for BigNumBitsIter<'_> {
+impl Iterator for BigNumLsbBitsIter<'_> {
     type Item = bool;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -314,9 +358,9 @@ impl Iterator for BigNumBitsIter<'_> {
     }
 }
 
-impl ExactSizeIterator for BigNumBitsIter<'_> {}
+impl ExactSizeIterator for BigNumLsbBitsIter<'_> {}
 
-impl DoubleEndedIterator for BigNumBitsIter<'_> {
+impl DoubleEndedIterator for BigNumLsbBitsIter<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
         if self.front == self.back {
             return None;
@@ -324,6 +368,12 @@ impl DoubleEndedIterator for BigNumBitsIter<'_> {
 
         self.back -= 1;
         Some(self.bit(self.back))
+    }
+}
+
+impl Scalar for BigNum {
+    fn iter_bits_msb(&self) -> impl BitsIterator {
+        self.bits_iter_msb()
     }
 }
 

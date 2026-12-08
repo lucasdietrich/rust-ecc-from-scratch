@@ -1,3 +1,9 @@
 - [ ] track allocations / deallocations
 - [ ] track + * operations
 - [ ] time measurement
+- [ ] optimize use of cloning
+- [ ] try to make a * b work instead of &a * &b*
+- [ ] implement Display so that it prints in base 10
+- [ ] implement Debug so that it prints in hexadecimal / binary
+- [ ] implement FromStr so that it can be parsed from a string
+- [ ] implement + - * / operators for primitive types
