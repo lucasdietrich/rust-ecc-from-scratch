@@ -4,3 +4,7 @@ pub mod bn_prim;
 pub mod maths;
 pub mod utils;
 pub mod zp;
+pub mod weierstrass;
+pub mod geometry;
+pub mod ecgroup;
+pub mod modular;

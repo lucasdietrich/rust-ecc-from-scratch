@@ -1,5 +1,5 @@
 use std::{
-    cmp::Ordering, fmt::Display, iter::{Rev, zip}, ops::{Add, Div, Mul, Rem, Shl, Shr, Sub},
+    cmp::Ordering, fmt::{Debug, Display}, iter::{Rev, zip}, ops::{Add, Div, Mul, Rem, Shl, Shr, Sub},
 };
 
 use rand::RngExt;
@@ -110,6 +110,34 @@ impl BigNum {
             self.limbs.resize(limb + 1, 0);
             self.limbs[limb] = 1u64 << offset;
         }
+    }
+
+    pub fn to_bin(&self, prefix: bool, /* align_right: bool, */ group_by_byte: bool) -> String {
+        let mut string = String::new();
+        if prefix {
+            string.push_str("0b");
+        }
+        for (i, b) in self.bits_iter_lsb().enumerate().rev() {
+            if group_by_byte && i != 0 && i % 8 == 0 {
+                string.push(' ');
+            }
+            let digit = b as u8 + b'0';
+            string.push(digit as char);
+        }
+        string
+    }
+
+    pub fn to_dec(&self) -> String {
+        let base10 = 10.into();
+        let mut q = self.clone();
+        let mut r;
+        let mut string = String::new();
+        while !q.is_zero() {
+            (q, r) = q.divrem(&base10);
+            let digit = *r.limbs.get(0).unwrap_or(&0) as u8 + b'0';
+            string.insert(0, digit as char);
+        }
+        string
     }
 }
 
@@ -342,17 +370,20 @@ impl PartialOrd for BigNum {
     }
 }
 
+impl Debug for BigNum {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("bn")
+            .field("bits", &self.bits())
+            .field("capacity", &self.capacity_bits())
+            .field("limbs", &self.limbs)
+            .field("bin", &self.to_bin(true, false))
+            .finish()
+    }
+}
+
 impl Display for BigNum {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let bits = self.bits();
-        write!(f, "[{}]:\t", bits)?;
-        for (i, b) in self.bits_iter_lsb().enumerate() {
-            if i != 0 && i % 8 == 0 {
-                f.write_str(" ")?;
-            }
-            f.write_str(if b { "1" } else { "0" })?;
-        }
-        Ok(())
+        write!(f, "{}", self.to_dec())
     }
 }
 
@@ -434,6 +465,16 @@ impl Semigroup for ZMulGroup {
 impl Monoid for ZMulGroup {
     fn get_identity(&self) -> Self::Elem {
         BigNum::one()
+    }
+}
+
+pub trait AsBigNum {
+    fn as_bn(&self) -> &BigNum;
+}
+
+impl AsBigNum for BigNum {
+    fn as_bn(&self) -> &BigNum {
+        self
     }
 }
 

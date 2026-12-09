@@ -1,6 +1,5 @@
 use crypto::{
-    bits::BitsIterator,
-    maths::{GroupElem, Scalar, group_scalar_pow1},
+    bits::BitsIterator, maths::{Group, Monoid, Scalar, Semigroup, group_scalar_pow},
 };
 
 pub struct S(u64);
@@ -12,29 +11,36 @@ impl Scalar for S {
     }
 }
 
-const MOD: u64 = 17;
+pub struct MyGroup {
+    modulo: u64
+}
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct E(u64);
-
-impl E {
-    pub fn new(v: u64) -> E {
-        E(v % MOD)
+impl Default for MyGroup {
+    fn default() -> Self {
+        MyGroup { modulo: 17 }
     }
 }
 
-impl GroupElem for E {
-    const ZERO: Self = E(0);
+impl Semigroup for MyGroup {
+    type Elem = u64;
 
-    fn op(&self, rhs: &Self) -> Self {
-        E((self.0 + rhs.0) % MOD)
+    fn op(&self, lhs: &Self::Elem, rhs: &Self::Elem) -> Self::Elem {
+        (*lhs + *rhs) % self.modulo
+    }
+}
+
+impl Monoid for MyGroup {
+    fn get_identity(&self) -> Self::Elem {
+        0
     }
 }
 
 fn main() {
-    let k = S(3);
-    let p = E::new(7);
+    let group = MyGroup::default();
 
-    let mult = group_scalar_pow1(&k, &p);
-    println!("k * p = {} * {} = {} [mod {}]", k.0, p.0, mult.0, MOD);
+    let k = S(3);
+    let p = 7;
+
+    let mult = group_scalar_pow(&group, &k, &p);
+    println!("k * p = {} * {} = {} [mod {}]", k.0, p, mult, group.modulo);
 }
