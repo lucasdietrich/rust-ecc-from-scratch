@@ -128,6 +128,10 @@ impl BigNum {
     }
 
     pub fn to_dec(&self) -> String {
+        if self.is_zero() {
+            return "0".to_string()
+        }
+
         let base10: BigNum = 10.into();
         let mut q = self.clone();
         let mut r;
@@ -449,6 +453,7 @@ impl Scalar for BigNum {
     }
 }
 
+#[derive(Clone)]
 pub struct ZMulGroup;
 
 impl ZMulGroup {
@@ -466,7 +471,7 @@ impl Semigroup for ZMulGroup {
 }
 
 impl Monoid for ZMulGroup {
-    fn get_identity(&self) -> Self::Elem {
+    fn identity(&self) -> Self::Elem {
         BigNum::one()
     }
 }

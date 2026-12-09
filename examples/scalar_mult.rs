@@ -11,6 +11,7 @@ impl Scalar for S {
     }
 }
 
+#[derive(Clone)]
 pub struct MyGroup {
     modulo: u64
 }
@@ -30,7 +31,7 @@ impl Semigroup for MyGroup {
 }
 
 impl Monoid for MyGroup {
-    fn get_identity(&self) -> Self::Elem {
+    fn identity(&self) -> Self::Elem {
         0
     }
 }

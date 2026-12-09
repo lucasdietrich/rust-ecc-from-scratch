@@ -1,13 +1,30 @@
-use crypto::{bn::Bn, modular::Residue};
+use crypto::{groups::fp::FpGroup, maths::{Inv, Modular}, modular::Elem};
 
 fn main() {
-    let p: Bn = 43.into();
-    println!("{}", p);
+    let p = FpGroup::prime25519();
+    println!("{}", p.modulus());
 
-    let a = Residue::new(&17.into(), &p);
-    let b = Residue::new(&18.into(), &p);
-    println!("{}", b.add_inv());
+    let a = Elem::new(17.into(), &p);
+    println!("a: {}", a);
+    let b = Elem::new(2.into(), &p);
+    println!("b: {}", b);
 
-    let c = a - b;
-    println!("{c}");
+    let zero = Elem::new(0.into(), &p);
+
+    println!("-b: {}", -b.clone());
+
+    println!("b⁻¹: {}", b.inv());
+
+    let c = a - &b;
+    println!("c = a - b = {c}");
+
+    let d = c + &b;
+    println!("d = c + b = (a - b) + b = {d}");
+
+    let e = d * &b;
+    println!("e = d * b = {e}");
+
+    println!("e / b = {}", e / &b);
+
+    println!("0⁻¹: {}", zero.inv())
 }

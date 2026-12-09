@@ -1,79 +1,89 @@
-// modular arithmetic
+use std::{fmt::Display, ops::{Add, Div, Mul, Neg, Sub}};
+use crate::{bn::BigNum, groups::cyclic::CyclicGroup, maths::{Field, Group, Inv, Modular, Ring, Semigroup}};
 
-use std::{fmt::Display, ops::{Add, Mul, Sub}};
-use crate::bn::{BigNum};
-
-pub struct Residue<'m> {
-    number: BigNum,
-    modulus: &'m BigNum,
+#[derive(Debug, Clone)]
+pub struct Elem<'g, G: Semigroup> {
+    number: G::Elem,
+    group: &'g G,
 }
 
-impl AsRef<BigNum> for Residue<'_> {
+// implement AsRef<BigNum> if G type is Elem
+impl<G: Semigroup<Elem = BigNum>> AsRef<BigNum> for Elem<'_, G> {
     fn as_ref(&self) -> &BigNum {
-        &self.number
+        &self.number.as_ref()
     }
 }
 
-impl<'a> Residue<'a> {
-    pub fn new(number: &BigNum, modulus: &'a BigNum) -> Residue<'a> {
-        let number = number % modulus;
-        Residue { number, modulus }
-    }
-
-    // Return the inverse of the number with add (+) operation
-    pub fn add_inv(&self) -> Residue<'a> {
-        let bn = self.modulus - &self.number;
-        Residue::new(&bn, self.modulus)
+impl<'g, G: Semigroup> Elem<'g, G> {
+    pub fn new(number: G::Elem, group: &'g G) -> Elem<'g, G> {
+        Elem { number, group }
     }
 }
 
-impl<'a, T: AsRef<BigNum>> Add<T> for Residue<'a> {
-    type Output = Residue<'a>;
+impl<'a, G: Group, T: AsRef<G::Elem>> Add<T> for Elem<'a, G> {
+    type Output = Elem<'a, G>;
 
     fn add(self, rhs: T) -> Self::Output {
-        let sum = &self.number + rhs.as_ref();
-        Residue::new(&sum, self.modulus)
+        let sum = self.group.op(&self.number, rhs.as_ref());
+        Elem::new(sum, self.group)
     }
 }
 
-// impl<'a> Add<&Residue<'a>> for &Residue<'a> {
-//     type Output = Residue<'a>;
-
-//     fn add(self, rhs: &Residue<'a>) -> Self::Output {
-//         let sum = &self.number + &rhs.number;
-//         Residue::new(&sum, self.modulus)
-//     }
-// }
-
-impl<'a, T: AsRef<BigNum>> Sub<T> for Residue<'a> {
-    type Output = Residue<'a>;
+impl<'a, G: Group, T: AsRef<G::Elem>> Sub<T> for Elem<'a, G> {
+    type Output = Elem<'a, G>;
 
     fn sub(self, rhs: T) -> Self::Output {
-        let rhs = rhs.as_ref();
-        let number = if rhs > &self.number {
-            let inv_rhs = Residue::new(rhs, self.modulus).add_inv();
-            &self.number + &inv_rhs.number
-        } else {
-            &self.number - rhs
-        };
-        
-        Residue::new(&number, self.modulus)
+        let inv_rhs = self.group.inverse(rhs.as_ref());
+        let sub = self.group.op(&self.number, &inv_rhs);
+        Elem::new(sub, self.group)
     }
 }
 
-impl<'a, T: AsRef<BigNum>> Mul<T> for &Residue<'a> {
-    type Output = Residue<'a>;
+impl<'g, G: Group> Neg for Elem<'g, G> {
+    type Output = Elem<'g, G>;
+
+    fn neg(self) -> Elem<'g, G> {
+        let inv = self.group.inverse(&self.number);
+        Elem::new(inv, self.group)
+    }
+}
+
+impl<'a, R: Ring, T: AsRef<R::Elem>> Mul<T> for Elem<'a, R> {
+    type Output = Elem<'a, R>;
 
     fn mul(self, rhs: T) -> Self::Output {
-        let mul = &self.number * rhs.as_ref();
-        Residue::new(&mul, self.modulus)
+        let product = self.group.multiplicative().op(&self.number, rhs.as_ref());
+        Elem::new(product, self.group)
     }
 }
 
-// impl Mul/Div residue if modulus is prime
+impl<'a, F: Field, T: AsRef<F::Elem>> Div<T> for Elem<'a, F> {
+    type Output = Elem<'a, F>;
 
-impl Display for Residue<'_> {
+    fn div(self, rhs: T) -> Self::Output {
+        let inv_rhs = self.group.inv(rhs.as_ref()).expect("division by zero");
+        let quotient = self.group.multiplicative().op(&self.number, &inv_rhs);
+        Elem::new(quotient, self.group)
+    }
+}
+
+impl<'a, F: Field> Inv for Elem<'a, F> {
+    type Output = Elem<'a, F>;
+    
+    fn inv(&self) -> Self::Output {
+        let inv = self.group.inv(&self.number).expect("division by zero");
+        Elem::new(inv, self.group)
+    }
+}
+
+impl<G: Modular> Display for Elem<'_, G>
+    where G::Elem: Display
+{
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} [mod {}]", &self.number, self.modulus)
+        write!(f, "{} [mod {}]", &self.number, self.group.modulus())
     }
 }
+
+#[cfg(test)]
+#[path = "modular_tests.rs"]
+mod tests;

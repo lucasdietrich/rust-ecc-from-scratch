@@ -1,25 +1,56 @@
-use std::ops::{Add, Sub};
+use crate::{bits::BitsIterator, bn::BigNum};
 
-use crate::{bits::BitsIterator};
+pub trait Inv {
+    type Output;
+
+    fn inv(&self) -> Self::Output;
+}
 
 pub trait Scalar {
     // iterate bits starting with most significant bits
     fn iter_bits_msb(&self) -> impl BitsIterator;
 }
 
-pub trait Semigroup {
-    type Elem;
-    
-    fn op(&self, a: &Self::Elem, b: &Self::Elem) -> Self::Elem;
+pub trait Semigroup: Clone {
+    type Elem; // TODO check for object validity in the group
+
+    fn op(&self, lhs: &Self::Elem, rhs: &Self::Elem) -> Self::Elem;
 }
 pub trait Monoid: Semigroup {
-    fn get_identity(&self) -> Self::Elem;
+    fn identity(&self) -> Self::Elem;
 }
+
 pub trait Group: Monoid {
     fn inverse(&self, a: &Self::Elem) -> Self::Elem;
 }
 
-// pub trait Field
+/// (R, +, 0): always an abelian group.
+#[derive(Clone, Copy)]
+pub struct Additive<'a, R>(pub &'a R);
+ 
+/// (R, *, 1): only a monoid, since 0 (and other non-units) have no inverse.
+#[derive(Clone, Copy)]
+pub struct Multiplicative<'a, R>(pub &'a R);
+
+/// A Commutative ring is its additive group (`Self: Group`, giving `Add`/`Sub`) plus a
+/// multiplicative monoid (giving `Mul`).
+pub trait Ring: Group {
+    type Multiplicative<'a>: Monoid<Elem = Self::Elem>
+    where
+        Self: 'a;
+
+    fn multiplicative(&self) -> Self::Multiplicative<'_>;
+}
+
+/// A ring where every non-zero element is invertible (gives `Div`).
+pub trait Field: Ring {
+    /// None exactly when `a` is zero.
+    fn inv(&self, a: &Self::Elem) -> Option<Self::Elem>;
+}
+
+pub trait Modular: Monoid {
+    fn modulus(&self) -> &BigNum; // Modulus is always in Z*
+}
 
 // computes P * P * ... (k times) ... * P
 // with multiply then add technique
@@ -29,7 +60,7 @@ where
     M: Monoid,
 {
     let iter = k.iter_bits_msb();
-    let mut q  = m.get_identity();
+    let mut q  = m.identity();
 
     for bit in iter {
         q = m.op(&q, &q);
@@ -42,13 +73,6 @@ where
 
     q
 }
-
-// pub trait Arith {
-//     type E:
-//         Add<Self::E, Output = Self::E>
-//         + Sub<Self::E, Output = Self::E>;
-//         +
-// }
 
 
 #[cfg(test)]

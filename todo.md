@@ -14,3 +14,7 @@
     - [ ] Implement Knuth D, and property-test it against the oracle: q*d + r == n and r < d, on random inputs plus edge cases (d with a single limb, n < d, n == d, top limbs equal to u64::MAX).
     - [ ] Only if you get Karatsuba working: add Burnikel–Ziegler or Newton on top.
 - [ ] implement proper Mul<u64> instead of relying on generic Mul<BigInt> implementations
+- [ ] Try to manipulate owned types
+- [ ] treat cases all cases &a op &b, &a op b, a op &b, a op b
+- [ ] bignum try to avoid unnecessary cloning/allocations
+- [ ] Group::Elem check Elem validity on construction

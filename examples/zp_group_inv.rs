@@ -1,9 +1,9 @@
-use crypto::{bn::BigNum, maths::{Group, Semigroup}, zp};
+use crypto::{bn::BigNum, groups, maths::{Group, Modular, Semigroup}};
 
 
 fn main() {
-    let group = zp::ZpGroup::prime25519();
-    println!("prime (2²⁵⁵ - 19): {}", group.prime);
+    let group = groups::fp::FpGroup::prime25519();
+    println!("prime (2²⁵⁵ - 19): {}", group.modulus());
 
     let a = BigNum::from(7);
 
