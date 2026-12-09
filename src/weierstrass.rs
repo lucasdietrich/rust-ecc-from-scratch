@@ -1,26 +1,31 @@
 use std::fmt::Display;
 
-use crate::{bn::BigNum, geometry::Point};
+use crate::{bn::BigNum, geometry::Point, groups::fp::FpGroup, elem::Elem};
 
 // y^2 = x^3 + ax + b
-pub struct Weierstrass {
-    a: BigNum,
-    b: BigNum,
+pub struct Weierstrass<'fp> {
+    a: Elem<'fp, FpGroup>,
+    b: Elem<'fp, FpGroup>,
+    fp: &'fp FpGroup,
 }
 
-impl Weierstrass {
-    pub fn new(a: BigNum, b: BigNum) -> Weierstrass {
-        Weierstrass { a, b }
+impl Weierstrass<'_> {
+    pub fn new(fp: &FpGroup, a: BigNum, b: BigNum) -> Weierstrass<'_> {
+        let a = Elem::new(a, fp);
+        let b = Elem::new(b, fp);
+        Weierstrass { a, b, fp }
     }
 
     pub fn contains(&self, p: Point) -> bool {
-        let y2 = p.y() * p.y();
-        let x3 = &(p.x() * p.x()) * p.x();
-        &(&(&x3 + &(&self.a * p.x())) + &self.b) == &y2
+        let x = Elem::new(p.x().clone(), self.fp);
+        let y = Elem::new(p.y().clone(), self.fp);
+        let y2 = &y * &y;
+        let x3 = &x * &x * &x;
+        ((x3 + (&self.a * x)) + &self.b) == y2
     }
 }
 
-impl Display for Weierstrass {
+impl Display for Weierstrass<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Weierstrass y^2 = x^3 + a.x + b")?;
         write!(f, "\ta: {}", self.a)?;

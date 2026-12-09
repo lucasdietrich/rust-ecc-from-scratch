@@ -1,4 +1,4 @@
-use crate::{bn::{BigNum, ZMulGroup}, maths::{Field, Group, Modular, Monoid, Multiplicative, Ring, Semigroup, group_scalar_pow}, modular::Elem};
+use crate::{bn::{BigNum, ZMulGroup}, maths::{Field, Group, Modular, Monoid, Multiplicative, Ring, Semigroup, group_scalar_pow}, elem::Elem};
 
 pub type Fp<'g> = Elem<'g, FpGroup>;
 

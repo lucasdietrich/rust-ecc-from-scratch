@@ -1,7 +1,8 @@
-use crypto::{bn::BigNum, geometry::Point, weierstrass::Weierstrass};
+use crypto::{bn::BigNum, geometry::Point, groups::fp::FpGroup, weierstrass::Weierstrass};
 
 fn main() {
-    let w = Weierstrass::new(2.into(), 2.into());
+    let fp = FpGroup::prime25519();
+    let w = Weierstrass::new(&fp, 2.into(), 2.into());
     let p: BigNum = 17.into();
 
     let n = 17;

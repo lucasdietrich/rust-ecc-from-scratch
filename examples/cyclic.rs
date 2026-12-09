@@ -1,4 +1,4 @@
-use crypto::{bn::BigNum, groups::cyclic::CyclicGroup, modular::Elem};
+use crypto::{bn::BigNum, groups::cyclic::CyclicGroup, elem::Elem};
 
 fn main() {
     let g = CyclicGroup::new(20.into());

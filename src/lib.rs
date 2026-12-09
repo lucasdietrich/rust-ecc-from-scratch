@@ -6,5 +6,5 @@ pub mod utils;
 pub mod weierstrass;
 pub mod geometry;
 pub mod ecgroup;
-pub mod modular;
+pub mod elem;
 pub mod groups;

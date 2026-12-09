@@ -1,5 +1,5 @@
 use std::{fmt::Display, ops::{Add, Div, Mul, Neg, Sub}};
-use crate::{bn::BigNum, groups::cyclic::CyclicGroup, maths::{Field, Group, Inv, Modular, Ring, Semigroup}};
+use crate::{bn::BigNum, maths::{Field, Group, Inv, Modular, Ring, Semigroup}};
 
 #[derive(Debug, Clone)]
 pub struct Elem<'g, G: Semigroup> {
@@ -20,7 +20,7 @@ impl<'g, G: Semigroup> Elem<'g, G> {
     }
 }
 
-impl<'a, G: Group, T: AsRef<G::Elem>> Add<T> for Elem<'a, G> {
+impl<'a, G: Group, T: AsRef<G::Elem>> Add<T> for &Elem<'a, G> {
     type Output = Elem<'a, G>;
 
     fn add(self, rhs: T) -> Self::Output {
@@ -29,7 +29,7 @@ impl<'a, G: Group, T: AsRef<G::Elem>> Add<T> for Elem<'a, G> {
     }
 }
 
-impl<'a, G: Group, T: AsRef<G::Elem>> Sub<T> for Elem<'a, G> {
+impl<'a, G: Group, T: AsRef<G::Elem>> Sub<T> for &Elem<'a, G> {
     type Output = Elem<'a, G>;
 
     fn sub(self, rhs: T) -> Self::Output {
@@ -39,7 +39,7 @@ impl<'a, G: Group, T: AsRef<G::Elem>> Sub<T> for Elem<'a, G> {
     }
 }
 
-impl<'g, G: Group> Neg for Elem<'g, G> {
+impl<'g, G: Group> Neg for &Elem<'g, G> {
     type Output = Elem<'g, G>;
 
     fn neg(self) -> Elem<'g, G> {
@@ -48,7 +48,7 @@ impl<'g, G: Group> Neg for Elem<'g, G> {
     }
 }
 
-impl<'a, R: Ring, T: AsRef<R::Elem>> Mul<T> for Elem<'a, R> {
+impl<'a, R: Ring, T: AsRef<R::Elem>> Mul<T> for &Elem<'a, R> {
     type Output = Elem<'a, R>;
 
     fn mul(self, rhs: T) -> Self::Output {
@@ -57,7 +57,7 @@ impl<'a, R: Ring, T: AsRef<R::Elem>> Mul<T> for Elem<'a, R> {
     }
 }
 
-impl<'a, F: Field, T: AsRef<F::Elem>> Div<T> for Elem<'a, F> {
+impl<'a, F: Field, T: AsRef<F::Elem>> Div<T> for &Elem<'a, F> {
     type Output = Elem<'a, F>;
 
     fn div(self, rhs: T) -> Self::Output {
@@ -81,6 +81,54 @@ impl<G: Modular> Display for Elem<'_, G>
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} [mod {}]", &self.number, self.group.modulus())
+    }
+}
+
+impl<'a, G: Semigroup> PartialEq for Elem<'a, G> {
+    fn eq(&self, other: &Self) -> bool {
+        self.number.eq(&other.number)
+    }
+}
+
+// & additions, sub, ....
+
+impl<'a, G: Group, T: AsRef<G::Elem>> Add<T> for Elem<'a, G> {
+    type Output = Elem<'a, G>;
+
+    fn add(self, rhs: T) -> Self::Output {
+        &self + rhs
+    }
+}
+
+impl<'a, G: Group, T: AsRef<G::Elem>> Sub<T> for Elem<'a, G> {
+    type Output = Elem<'a, G>;
+
+    fn sub(self, rhs: T) -> Self::Output {
+        &self - rhs
+    }
+}
+
+impl<'g, G: Group> Neg for Elem<'g, G> {
+    type Output = Elem<'g, G>;
+
+    fn neg(self) -> Elem<'g, G> {
+        -&self
+    }
+}
+
+impl<'a, R: Ring, T: AsRef<R::Elem>> Mul<T> for Elem<'a, R> {
+    type Output = Elem<'a, R>;
+
+    fn mul(self, rhs: T) -> Self::Output {
+        &self * rhs
+    }
+}
+
+impl<'a, F: Field, T: AsRef<F::Elem>> Div<T> for Elem<'a, F> {
+    type Output = Elem<'a, F>;
+
+    fn div(self, rhs: T) -> Self::Output {
+        &self / rhs
     }
 }
 
