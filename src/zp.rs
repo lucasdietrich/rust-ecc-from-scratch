@@ -7,7 +7,8 @@ pub struct ZpGroup {
 impl ZpGroup {
     pub fn prime25519() -> ZpGroup {
         // prime = 2²⁵⁵ - 19
-        let prime = &ZMulGroup::pow(2, &BigNum::from(255)) - &19.into();
+        let nineteen: BigNum = 19.into();
+        let prime = &ZMulGroup::pow(2, &BigNum::from(255)) - nineteen;
         ZpGroup { prime }
     }
 }
@@ -28,8 +29,9 @@ impl Monoid for ZpGroup {
 
 impl Group for ZpGroup {
     fn inverse(&self, a: &Self::Elem) -> Self::Elem {
+        let two: BigNum = 2.into();
         // with p prime, it exists (a, b) in Z² as ax + bp = 1 => 1/a exists
         // fermat's little theorem states that a^(p-1)= 1 [mod p] => 1/a = a^(p-2) [mod p]
-        group_scalar_pow(self, &(&self.prime - &2.into()), a)
+        group_scalar_pow(self, &(&self.prime - two), a)
     }
 }

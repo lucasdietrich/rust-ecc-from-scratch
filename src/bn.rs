@@ -128,7 +128,7 @@ impl BigNum {
     }
 
     pub fn to_dec(&self) -> String {
-        let base10 = 10.into();
+        let base10: BigNum = 10.into();
         let mut q = self.clone();
         let mut r;
         let mut string = String::new();
@@ -141,10 +141,11 @@ impl BigNum {
     }
 }
 
-impl Sub<&BigNum> for &BigNum {
+impl<T: AsRef<BigNum>> Sub<T> for &BigNum {
     type Output = BigNum;
 
-    fn sub(self, rhs: &BigNum) -> Self::Output {
+    fn sub(self, rhs: T) -> Self::Output {
+        let rhs = rhs.as_ref();
         if rhs.bits() > self.bits() {
             panic!("cannot subtract with a bigger bignum");
         }
@@ -172,10 +173,11 @@ impl Sub<&BigNum> for &BigNum {
     }
 }
 
-impl Add<&BigNum> for &BigNum {
+impl<T: AsRef<BigNum>> Add<T> for &BigNum {
     type Output = BigNum;
 
-    fn add(self, rhs: &BigNum) -> Self::Output {
+    fn add(self, rhs: T) -> Self::Output {
+        let rhs = rhs.as_ref();
         let (big, small) = match self.len() > rhs.len() {
             true => (self, rhs),
             false => (rhs, self),
@@ -203,10 +205,11 @@ impl Add<&BigNum> for &BigNum {
     }
 }
 
-impl Mul<&BigNum> for &BigNum {
+impl<T: AsRef<BigNum>> Mul<T> for &BigNum {
     type Output = BigNum;
 
-    fn mul(self, rhs: &BigNum) -> Self::Output {
+    fn mul(self, rhs: T) -> Self::Output {
+        let rhs = rhs.as_ref();
         let (big, small) = match self.len() > rhs.len() {
             true => (self, rhs),
             false => (rhs, self),
@@ -242,7 +245,7 @@ impl Mul<&BigNum> for &BigNum {
         let mut m = BigNum::zero_with_capacity(capacity);
         for (kn, k) in small.limbs.iter().enumerate() {
             let partial_mul = one_limb_mult(big, *k, kn);
-            m = m.add(&partial_mul);
+            m = m.add(partial_mul);
         }
 
         m
@@ -279,8 +282,8 @@ impl Shr<usize> for BigNum {
 }
 
 impl BigNum {
-    pub fn divrem(&self, rhs: &BigNum) -> (BigNum, BigNum) {
-        let (n, d) = (self, rhs);
+    pub fn divrem<T: AsRef<BigNum>>(&self, rhs: T) -> (BigNum, BigNum) {
+        let (n, d) = (self, rhs.as_ref());
         if d.bits() > n.bits() {
             return (0u64.into(), n.clone())
         } else if d.is_zero() {
@@ -305,18 +308,18 @@ impl BigNum {
     }
 }
 
-impl Div<&BigNum> for &BigNum {
+impl<T: AsRef<BigNum>> Div<T> for &BigNum {
     type Output = BigNum;
 
-    fn div(self, rhs: &BigNum) -> Self::Output {
+    fn div(self, rhs: T) -> Self::Output {
         self.divrem(rhs).0
     }
 }
 
-impl Rem<&BigNum> for &BigNum {
+impl<T: AsRef<BigNum>> Rem<T> for &BigNum {
     type Output = BigNum;
 
-    fn rem(self, rhs: &BigNum) -> Self::Output {
+    fn rem(self, rhs: T) -> Self::Output {
         self.divrem(rhs).1
     }
 }
@@ -468,12 +471,8 @@ impl Monoid for ZMulGroup {
     }
 }
 
-pub trait AsBigNum {
-    fn as_bn(&self) -> &BigNum;
-}
-
-impl AsBigNum for BigNum {
-    fn as_bn(&self) -> &BigNum {
+impl AsRef<BigNum> for BigNum {
+    fn as_ref(&self) -> &BigNum {
         self
     }
 }

@@ -1,15 +1,15 @@
 // modular arithmetic
 
 use std::{fmt::Display, ops::{Add, Mul, Sub}};
-use crate::bn::{AsBigNum, BigNum};
+use crate::bn::{BigNum};
 
 pub struct Residue<'m> {
     number: BigNum,
     modulus: &'m BigNum,
 }
 
-impl AsBigNum for Residue<'_> {
-    fn as_bn(&self) -> &BigNum {
+impl AsRef<BigNum> for Residue<'_> {
+    fn as_ref(&self) -> &BigNum {
         &self.number
     }
 }
@@ -27,11 +27,11 @@ impl<'a> Residue<'a> {
     }
 }
 
-impl<'a, T: AsBigNum> Add<T> for Residue<'a> {
+impl<'a, T: AsRef<BigNum>> Add<T> for Residue<'a> {
     type Output = Residue<'a>;
 
     fn add(self, rhs: T) -> Self::Output {
-        let sum = &self.number + rhs.as_bn();
+        let sum = &self.number + rhs.as_ref();
         Residue::new(&sum, self.modulus)
     }
 }
@@ -45,11 +45,11 @@ impl<'a, T: AsBigNum> Add<T> for Residue<'a> {
 //     }
 // }
 
-impl<'a, T: AsBigNum> Sub<T> for Residue<'a> {
+impl<'a, T: AsRef<BigNum>> Sub<T> for Residue<'a> {
     type Output = Residue<'a>;
 
     fn sub(self, rhs: T) -> Self::Output {
-        let rhs = rhs.as_bn();
+        let rhs = rhs.as_ref();
         let number = if rhs > &self.number {
             let inv_rhs = Residue::new(rhs, self.modulus).add_inv();
             &self.number + &inv_rhs.number
@@ -61,16 +61,16 @@ impl<'a, T: AsBigNum> Sub<T> for Residue<'a> {
     }
 }
 
-impl<'a> Mul<&Residue<'a>> for &Residue<'a> {
+impl<'a, T: AsRef<BigNum>> Mul<T> for &Residue<'a> {
     type Output = Residue<'a>;
 
-    fn mul(self, rhs: &Residue<'a>) -> Self::Output {
-        let mul = &self.number * &rhs.number;
+    fn mul(self, rhs: T) -> Self::Output {
+        let mul = &self.number * rhs.as_ref();
         Residue::new(&mul, self.modulus)
     }
 }
 
-// impl Mul/Div residue
+// impl Mul/Div residue if modulus is prime
 
 impl Display for Residue<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

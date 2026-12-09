@@ -12,7 +12,8 @@ impl Add<u64> for &BigNum {
     type Output = BigNum;
 
     fn add(self, rhs: u64) -> Self::Output {
-        self + &rhs.into()
+        let rhs: BigNum = rhs.into();
+        self + rhs
     }
 }
 
@@ -20,6 +21,7 @@ impl Sub<u64> for &BigNum {
     type Output = BigNum;
 
     fn sub(self, rhs: u64) -> Self::Output {
-        self - &rhs.into()
+        let rhs: BigNum = rhs.into();
+        self - rhs
     }
 }
