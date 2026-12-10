@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crate::{bn::BigNum, geometry::Point, groups::fp::FpGroup, elem::Elem};
+use crate::{bn::BigNum, elem::Elem, geometry::Point, groups::fp::FpGroup};
 
 // y^2 = x^3 + ax + b
 pub struct Weierstrass<'fp> {
@@ -10,9 +10,9 @@ pub struct Weierstrass<'fp> {
 }
 
 impl Weierstrass<'_> {
-    pub fn new(fp: &FpGroup, a: BigNum, b: BigNum) -> Weierstrass<'_> {
-        let a = Elem::new(a, fp);
-        let b = Elem::new(b, fp);
+    pub fn new(fp: &FpGroup, a: impl Into<BigNum>, b: impl Into<BigNum>) -> Weierstrass<'_> {
+        let a = Elem::new(a.into(), fp);
+        let b = Elem::new(b.into(), fp);
         Weierstrass { a, b, fp }
     }
 
@@ -21,14 +21,14 @@ impl Weierstrass<'_> {
         let y = Elem::new(p.y().clone(), self.fp);
         let y2 = &y * &y;
         let x3 = &x * &x * &x;
-        ((x3 + (&self.a * x)) + &self.b) == y2
+        ((x3 + &self.a * x) + &self.b) == y2
     }
 }
 
 impl Display for Weierstrass<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Weierstrass y^2 = x^3 + a.x + b")?;
-        write!(f, "\ta: {}", self.a)?;
-        write!(f, "\tb: {}", self.b)
+        writeln!(f, "Weierstrass y^2 = x^3 + a.x + b")?;
+        writeln!(f, "\ta: {}", self.a)?;
+        writeln!(f, "\tb: {}", self.b)
     }
 }

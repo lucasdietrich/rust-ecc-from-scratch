@@ -1,10 +1,18 @@
 use std::{
-    cmp::Ordering, fmt::{Debug, Display}, iter::{Rev, zip}, ops::{Add, Div, Mul, Rem, Shl, Shr, Sub},
+    cmp::Ordering,
+    convert::Infallible,
+    fmt::{Debug, Display},
+    iter::{Rev, zip},
+    ops::{Add, Div, Mul, Rem, Shl, Shr, Sub},
+    str::FromStr,
 };
 
 use rand::RngExt;
 
-use crate::{bits::BitsIterator, maths::{Monoid, Scalar, Semigroup, group_scalar_pow}};
+use crate::{
+    bits::BitsIterator,
+    maths::{Monoid, Scalar, Semigroup, group_scalar_pow},
+};
 
 pub type Bn = BigNum;
 
@@ -47,7 +55,7 @@ impl BigNum {
         let mut bn = BigNum { limbs };
 
         bn.normalize();
-        
+
         bn
     }
 
@@ -104,7 +112,7 @@ impl BigNum {
 
         if let Some(l) = self.limbs.get_mut(limb) {
             *l = (*l & !(1u64 << offset)) | ((value as u64) << offset);
-            
+
             self.normalize(); // clearing the top bit may leave zero limbs
         } else if value {
             self.limbs.resize(limb + 1, 0);
@@ -112,7 +120,18 @@ impl BigNum {
         }
     }
 
-    pub fn to_bin(&self, prefix: bool, /* align_right: bool, */ group_by_byte: bool) -> String {
+    pub fn to_base(&self, base: u64, prefix: bool) -> Result<String, Infallible> {
+        const digits: &[char] = &[
+            '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
+        ];
+        todo!()
+    }
+
+    pub fn to_bin_repr(
+        &self,
+        prefix: bool,
+        /* align_right: bool, */ group_by_byte: bool,
+    ) -> String {
         let mut string = String::new();
         if prefix {
             string.push_str("0b");
@@ -129,7 +148,7 @@ impl BigNum {
 
     pub fn to_dec(&self) -> String {
         if self.is_zero() {
-            return "0".to_string()
+            return "0".to_string();
         }
 
         let base10: BigNum = 10.into();
@@ -142,6 +161,51 @@ impl BigNum {
             string.insert(0, digit as char);
         }
         string
+    }
+}
+
+#[derive(Debug)]
+pub struct DigitParsingError(char, u64);
+
+impl Display for DigitParsingError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "failed to parse char '{}' in base {}", self.0, self.1)
+    }
+}
+
+impl FromStr for BigNum {
+    type Err = DigitParsingError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let (s, base) = match s.get(0..2) {
+            Some("0b") => (&s[2..], 2),
+            Some("0x") => (&s[2..], 16),
+            Some("0o") => (&s[2..], 8),
+            _ => (s, 10),
+        };
+
+        let digit_value = |c: char| {
+            if '0' <= c && c <= '9' {
+                Some(c as u64 - '0' as u64)
+            } else if 'a' <= c && c <= 'f' {
+                Some(c as u64 - 'a' as u64 + 10)
+            } else if 'A' <= c && c <= 'F' {
+                Some(c as u64 - 'A' as u64 + 10)
+            } else {
+                None
+            }
+        };
+
+        let mut bn = BigNum::zero();
+        for chr in s.chars() {
+            bn = &bn * base;
+            let digit = digit_value(chr)
+                .filter(|digit| *digit < base)
+                .ok_or(DigitParsingError(chr, base))?;
+            bn = &bn + digit;
+        }
+
+        Ok(bn)
     }
 }
 
@@ -289,7 +353,7 @@ impl BigNum {
     pub fn divrem<T: AsRef<BigNum>>(&self, rhs: T) -> (BigNum, BigNum) {
         let (n, d) = (self, rhs.as_ref());
         if d.bits() > n.bits() {
-            return (0u64.into(), n.clone())
+            return (0u64.into(), n.clone());
         } else if d.is_zero() {
             panic!("diving by 0 :o");
         }
@@ -334,7 +398,7 @@ impl Shl<usize> for BigNum {
 
     fn shl(self, rhs: usize) -> Self::Output {
         if self.is_zero() {
-            return self
+            return self;
         }
 
         let limbs_shift = rhs / LIMB_SIZE_BITS;
@@ -361,7 +425,6 @@ impl Shl<usize> for BigNum {
     }
 }
 
-
 impl Ord for BigNum {
     fn cmp(&self, other: &Self) -> Ordering {
         self.limbs
@@ -383,7 +446,7 @@ impl Debug for BigNum {
             .field("bits", &self.bits())
             .field("capacity", &self.capacity_bits())
             .field("limbs", &self.limbs)
-            .field("bin", &self.to_bin(true, false))
+            .field("bin", &self.to_bin_repr(true, false))
             .finish()
     }
 }

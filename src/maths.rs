@@ -12,7 +12,7 @@ pub trait Scalar {
 }
 
 pub trait Semigroup: Clone {
-    type Elem: PartialEq + Eq; // TODO check for object validity in the group
+    type Elem: Clone + PartialEq + Eq; // TODO check for object validity in the group
 
     fn op(&self, lhs: &Self::Elem, rhs: &Self::Elem) -> Self::Elem;
 }

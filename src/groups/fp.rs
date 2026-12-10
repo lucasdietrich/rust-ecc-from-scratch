@@ -19,6 +19,10 @@ impl FpGroup {
         let prime = &ZMulGroup::pow(2, &BigNum::from(255)) - nineteen;
         FpGroup { prime }
     }
+
+    pub fn new_unchecked(prime: BigNum) -> FpGroup {
+        FpGroup { prime }
+    }
 }
 
 // (Z/pZ, +): the additive group of the field, `Ring::multiplicative` gives the product

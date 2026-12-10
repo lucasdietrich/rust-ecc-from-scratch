@@ -2,13 +2,13 @@ use crypto::{bn::BigNum, geometry::Point, groups::fp::FpGroup, weierstrass::Weie
 
 fn main() {
     let fp = FpGroup::prime25519();
-    let w = Weierstrass::new(&fp, 2.into(), 2.into());
+    let w = Weierstrass::new(&fp, 2, 2);
     let p: BigNum = 17.into();
 
-    let n = 1000;
+    let n = 1000u64;
     for i in 0..n {
         for j in 0..n {
-            let p = Point(i.into(), j.into());
+            let p = Point(&i.into(), &j.into());
             if w.contains(p) {
                 println!("({}, {}) in {}", i, j, w);
             }
