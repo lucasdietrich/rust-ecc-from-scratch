@@ -507,7 +507,11 @@ fn mul_different_lengths() {
 #[test]
 fn mul_zero_limbs_in_the_middle() {
     assert_product(&[1, 0, 0, 1], &[1, 0, 1], &[1, 0, 1, 1, 0, 1]);
-    assert_product(&[MAX, 0, MAX], &[0, MAX], &ref_mul(&[MAX, 0, MAX], &[0, MAX]));
+    assert_product(
+        &[MAX, 0, MAX],
+        &[0, MAX],
+        &ref_mul(&[MAX, 0, MAX], &[0, MAX]),
+    );
 }
 
 #[test]
@@ -560,13 +564,7 @@ fn mul_matches_schoolbook_reference() {
                 let a = rand_limbs(&mut s, la);
                 let b = rand_limbs(&mut s, lb);
                 let got = &bn(&a) * &bn(&b);
-                assert_eq!(
-                    got.limbs,
-                    bn(&ref_mul(&a, &b)).limbs,
-                    "{:?} * {:?}",
-                    a,
-                    b
-                );
+                assert_eq!(got.limbs, bn(&ref_mul(&a, &b)).limbs, "{:?} * {:?}", a, b);
             }
         }
     }
@@ -712,7 +710,9 @@ fn from_u128_limbs(x: u128) -> Vec<u64> {
 }
 
 /// Shift amounts around every limb boundary up to 3 limbs.
-const SHIFTS: [usize; 16] = [0, 1, 2, 31, 32, 63, 64, 65, 100, 127, 128, 129, 191, 192, 193, 300];
+const SHIFTS: [usize; 16] = [
+    0, 1, 2, 31, 32, 63, 64, 65, 100, 127, 128, 129, 191, 192, 193, 300,
+];
 
 /// Edge values plus random u128 values.
 fn u128_values(seed: u64, count: usize) -> Vec<u128> {
@@ -976,7 +976,13 @@ fn shl_matches_u128_reference() {
                 continue;
             }
             let got = shl(&bn(&from_u128_limbs(a)), k);
-            assert_eq!(got.limbs, bn(&from_u128_limbs(a << k)).limbs, "{:#x} << {}", a, k);
+            assert_eq!(
+                got.limbs,
+                bn(&from_u128_limbs(a << k)).limbs,
+                "{:#x} << {}",
+                a,
+                k
+            );
         }
     }
 }
@@ -1002,7 +1008,13 @@ fn shl_equals_mul_by_power_of_two() {
         let a = bn(&rand_limbs(&mut s, len));
         for &k in SHIFTS.iter() {
             let pow = bn(&ref_shl(&[1], k));
-            assert_eq!(shl(&a, k).limbs, (&a * &pow).limbs, "{:?} << {}", a.limbs, k);
+            assert_eq!(
+                shl(&a, k).limbs,
+                (&a * &pow).limbs,
+                "{:?} << {}",
+                a.limbs,
+                k
+            );
         }
     }
 }
@@ -1015,7 +1027,14 @@ fn shl_composes() {
         let a = bn(&rand_limbs(&mut s, len));
         let j = (next_rand(&mut s) % 200) as usize;
         let k = (next_rand(&mut s) % 200) as usize;
-        assert_eq!(shl(&shl(&a, j), k).limbs, shl(&a, j + k).limbs, "{:?} << {} << {}", a.limbs, j, k);
+        assert_eq!(
+            shl(&shl(&a, j), k).limbs,
+            shl(&a, j + k).limbs,
+            "{:?} << {} << {}",
+            a.limbs,
+            j,
+            k
+        );
     }
 }
 
@@ -1106,7 +1125,13 @@ fn shr_matches_u128_reference() {
         for k in 0..130usize {
             let want = if k >= 128 { 0 } else { a >> k };
             let got = shr(&bn(&from_u128_limbs(a)), k);
-            assert_eq!(got.limbs, bn(&from_u128_limbs(want)).limbs, "{:#x} >> {}", a, k);
+            assert_eq!(
+                got.limbs,
+                bn(&from_u128_limbs(want)).limbs,
+                "{:#x} >> {}",
+                a,
+                k
+            );
         }
     }
 }
@@ -1133,7 +1158,14 @@ fn shr_composes() {
         let a = bn(&rand_limbs(&mut s, len));
         let j = (next_rand(&mut s) % 200) as usize;
         let k = (next_rand(&mut s) % 200) as usize;
-        assert_eq!(shr(&shr(&a, j), k).limbs, shr(&a, j + k).limbs, "{:?} >> {} >> {}", a.limbs, j, k);
+        assert_eq!(
+            shr(&shr(&a, j), k).limbs,
+            shr(&a, j + k).limbs,
+            "{:?} >> {} >> {}",
+            a.limbs,
+            j,
+            k
+        );
     }
 }
 
@@ -1145,7 +1177,13 @@ fn shr_bits_and_normalization() {
             let a = bn(&rand_limbs(&mut s, len));
             for &k in SHIFTS.iter() {
                 let r = shr(&a, k);
-                assert_eq!(r.bits(), a.bits().saturating_sub(k), "bits({:?} >> {})", a.limbs, k);
+                assert_eq!(
+                    r.bits(),
+                    a.bits().saturating_sub(k),
+                    "bits({:?} >> {})",
+                    a.limbs,
+                    k
+                );
                 assert_ne!(r.limbs.last(), Some(&0), "not normalized");
             }
         }
@@ -1175,7 +1213,14 @@ fn shr_undoes_shl() {
         for _ in 0..20 {
             let a = bn(&rand_limbs(&mut s, len));
             for &k in SHIFTS.iter() {
-                assert_eq!(shr(&shl(&a, k), k).limbs, a.limbs, "({:?} << {}) >> {}", a.limbs, k, k);
+                assert_eq!(
+                    shr(&shl(&a, k), k).limbs,
+                    a.limbs,
+                    "({:?} << {}) >> {}",
+                    a.limbs,
+                    k,
+                    k
+                );
             }
         }
     }
@@ -1192,7 +1237,14 @@ fn shl_after_shr_clears_low_bits() {
                 let mut bits = to_bits(&a);
                 bits.iter_mut().take(k).for_each(|b| *b = false);
                 let want = from_bits(&bits);
-                assert_eq!(shl(&shr(&bn(&a), k), k).limbs, want, "{:?} >> {} << {}", a, k, k);
+                assert_eq!(
+                    shl(&shr(&bn(&a), k), k).limbs,
+                    want,
+                    "{:?} >> {} << {}",
+                    a,
+                    k,
+                    k
+                );
             }
         }
     }
@@ -1265,7 +1317,12 @@ fn sub_self_is_zero() {
     for limbs in [&[][..], &[1], &[MAX], &[0, 1], &[1, 2, 3], &[MAX, MAX, MAX]] {
         let a = bn(limbs);
         let r = sub(&a, &a);
-        assert!(r.limbs.is_empty(), "{:?} - itself gave {:?}", limbs, r.limbs);
+        assert!(
+            r.limbs.is_empty(),
+            "{:?} - itself gave {:?}",
+            limbs,
+            r.limbs
+        );
     }
 }
 
@@ -1344,7 +1401,13 @@ fn sub_result_is_normalized() {
     for _ in 0..500 {
         let (a, b) = rand_ordered_pair(&mut s);
         let r = sub(&a, &b);
-        assert_ne!(r.limbs.last(), Some(&0), "{:?} - {:?} not normalized", a.limbs, b.limbs);
+        assert_ne!(
+            r.limbs.last(),
+            Some(&0),
+            "{:?} - {:?} not normalized",
+            a.limbs,
+            b.limbs
+        );
         assert!(r.bits() <= a.bits(), "{:?} - {:?}", a.limbs, b.limbs);
     }
 }
@@ -1371,7 +1434,13 @@ fn sub_matches_u128_reference() {
         for &y in [x, x.saturating_sub(1), values[(i * 7 + 3) % values.len()]].iter() {
             let (a, b) = if x >= y { (x, y) } else { (y, x) };
             let got = sub(&bn(&from_u128_limbs(a)), &bn(&from_u128_limbs(b)));
-            assert_eq!(got.limbs, bn(&from_u128_limbs(a - b)).limbs, "{:#x} - {:#x}", a, b);
+            assert_eq!(
+                got.limbs,
+                bn(&from_u128_limbs(a - b)).limbs,
+                "{:#x} - {:#x}",
+                a,
+                b
+            );
         }
     }
 }
@@ -1386,8 +1455,20 @@ fn sub_undoes_add() {
                 let a = bn(&rand_limbs(&mut s, la));
                 let b = bn(&rand_limbs(&mut s, lb));
                 let sum = &a + &b;
-                assert_eq!(sub(&sum, &b).limbs, a.limbs, "({:?} + {:?}) - b", a.limbs, b.limbs);
-                assert_eq!(sub(&sum, &a).limbs, b.limbs, "({:?} + {:?}) - a", a.limbs, b.limbs);
+                assert_eq!(
+                    sub(&sum, &b).limbs,
+                    a.limbs,
+                    "({:?} + {:?}) - b",
+                    a.limbs,
+                    b.limbs
+                );
+                assert_eq!(
+                    sub(&sum, &a).limbs,
+                    b.limbs,
+                    "({:?} + {:?}) - a",
+                    a.limbs,
+                    b.limbs
+                );
             }
         }
     }
@@ -1399,9 +1480,21 @@ fn sub_then_add_gives_back_minuend() {
     for _ in 0..500 {
         let (a, b) = rand_ordered_pair(&mut s);
         let d = sub(&a, &b);
-        assert_eq!((&d + &b).limbs, a.limbs, "({:?} - {:?}) + b", a.limbs, b.limbs);
+        assert_eq!(
+            (&d + &b).limbs,
+            a.limbs,
+            "({:?} - {:?}) + b",
+            a.limbs,
+            b.limbs
+        );
         // a - (a - b) == b
-        assert_eq!(sub(&a, &d).limbs, b.limbs, "{:?} - ({:?} - b)", a.limbs, b.limbs);
+        assert_eq!(
+            sub(&a, &d).limbs,
+            b.limbs,
+            "{:?} - ({:?} - b)",
+            a.limbs,
+            b.limbs
+        );
     }
 }
 
@@ -1530,7 +1623,13 @@ fn sub_checked_matches_u128_reference() {
         for &b in [a, a.wrapping_add(1), values[(i * 7 + 3) % values.len()]].iter() {
             let got = checked_sub(&bn(&from_u128_limbs(a)), &bn(&from_u128_limbs(b)));
             let want = a.checked_sub(b).map(|d| bn(&from_u128_limbs(d)).limbs);
-            assert_eq!(got.map(|r| r.limbs), want, "checked_sub({:#x}, {:#x})", a, b);
+            assert_eq!(
+                got.map(|r| r.limbs),
+                want,
+                "checked_sub({:#x}, {:#x})",
+                a,
+                b
+            );
         }
     }
 }
@@ -1566,7 +1665,9 @@ fn with_bit(limbs: &[u64], i: usize, value: bool) -> BigNum {
 }
 
 /// Bit positions around every limb boundary up to 3 limbs.
-const BIT_POSITIONS: [usize; 15] = [0, 1, 2, 31, 62, 63, 64, 65, 126, 127, 128, 129, 191, 192, 300];
+const BIT_POSITIONS: [usize; 15] = [
+    0, 1, 2, 31, 62, 63, 64, 65, 126, 127, 128, 129, 191, 192, 300,
+];
 
 // ---- bit ------------------------------------------------------------------
 
@@ -1673,7 +1774,13 @@ fn set_bit_just_past_the_top() {
     ];
     for (a, i, want) in cases {
         assert_eq!(bn(a).bits(), i, "precondition");
-        assert_eq!(with_bit(a, i, true).limbs, want.to_vec(), "{:?}.set_bit({}, true)", a, i);
+        assert_eq!(
+            with_bit(a, i, true).limbs,
+            want.to_vec(),
+            "{:?}.set_bit({}, true)",
+            a,
+            i
+        );
     }
 }
 
@@ -1697,7 +1804,13 @@ fn set_bit_already_set_is_noop() {
     for limbs in [&[1][..], &[MAX], &[MAX, MAX], &[0b1011, 7]] {
         let x = bn(limbs);
         for i in (0..x.bits()).filter(|&i| x.bit(i)) {
-            assert_eq!(with_bit(limbs, i, true).limbs, x.limbs, "{:?}.set_bit({}, true)", limbs, i);
+            assert_eq!(
+                with_bit(limbs, i, true).limbs,
+                x.limbs,
+                "{:?}.set_bit({}, true)",
+                limbs,
+                i
+            );
         }
     }
 }
@@ -1710,7 +1823,13 @@ fn set_bit_false_past_the_top_is_noop() {
     for limbs in [&[][..], &[1], &[MAX], &[1 << 63], &[0, 1]] {
         let x = bn(limbs);
         for i in [x.bits(), x.bits() + 1, x.bits() + 64, 1000] {
-            assert_eq!(with_bit(limbs, i, false).limbs, x.limbs, "{:?}.set_bit({}, false)", limbs, i);
+            assert_eq!(
+                with_bit(limbs, i, false).limbs,
+                x.limbs,
+                "{:?}.set_bit({}, false)",
+                limbs,
+                i
+            );
         }
     }
 }
@@ -1753,7 +1872,14 @@ fn set_bit_matches_reference() {
             for &i in BIT_POSITIONS.iter().chain([random_i].iter()) {
                 for value in [false, true] {
                     let x = with_bit(&limbs, i, value);
-                    assert_eq!(x.limbs, ref_set_bit(&limbs, i, value), "{:?}.set_bit({}, {})", limbs, i, value);
+                    assert_eq!(
+                        x.limbs,
+                        ref_set_bit(&limbs, i, value),
+                        "{:?}.set_bit({}, {})",
+                        limbs,
+                        i,
+                        value
+                    );
                     assert_ne!(x.limbs.last(), Some(&0), "not normalized");
                 }
             }
@@ -1792,7 +1918,13 @@ fn set_bit_true_then_false_restores() {
         let mut x = bn(&limbs);
         x.set_bit(i, true);
         x.set_bit(i, false);
-        assert_eq!(x.limbs, bn(&limbs).limbs, "{:?} set then clear bit {}", limbs, i);
+        assert_eq!(
+            x.limbs,
+            bn(&limbs).limbs,
+            "{:?} set then clear bit {}",
+            limbs,
+            i
+        );
     }
 }
 
@@ -1820,7 +1952,12 @@ fn set_bit_builds_number_bit_by_bit() {
 #[test]
 fn set_bit_power_of_two_equals_shift() {
     for &i in BIT_POSITIONS.iter() {
-        assert_eq!(with_bit(&[], i, true).limbs, (bn(&[1]) << i).limbs, "2^{}", i);
+        assert_eq!(
+            with_bit(&[], i, true).limbs,
+            (bn(&[1]) << i).limbs,
+            "2^{}",
+            i
+        );
     }
 }
 
@@ -1852,9 +1989,19 @@ fn assert_div_rem(a: &[u64], b: &[u64], q: &[u64], r: &[u64]) {
 /// Uses only Mul, Add and Ord, which are tested above.
 fn check_identity(a: &BigNum, b: &BigNum) {
     let (q, r) = div_rem(a, b);
-    assert!(r < *b, "remainder {:?} >= divisor {:?} for {:?}", r.limbs, b.limbs, a.limbs);
+    assert!(
+        r < *b,
+        "remainder {:?} >= divisor {:?} for {:?}",
+        r.limbs,
+        b.limbs,
+        a.limbs
+    );
     let back = &(&q * b) + &r;
-    assert_eq!(back.limbs, a.limbs, "q * b + r != a for {:?} / {:?}", a.limbs, b.limbs);
+    assert_eq!(
+        back.limbs, a.limbs,
+        "q * b + r != a for {:?} / {:?}",
+        a.limbs, b.limbs
+    );
     assert_ne!(q.limbs.last(), Some(&0), "quotient not normalized");
     assert_ne!(r.limbs.last(), Some(&0), "remainder not normalized");
 }
@@ -2013,13 +2160,30 @@ fn div_rem_by_unnormalized_zero_panics() {
 fn div_rem_matches_u128_reference() {
     let values = u128_values(0x9E37_79B9_7F4A_7C15, 1000);
     for (i, &a) in values.iter().enumerate() {
-        for &b in [values[(i * 7 + 3) % values.len()], values[(i * 13 + 5) % values.len()] >> 64].iter() {
+        for &b in [
+            values[(i * 7 + 3) % values.len()],
+            values[(i * 13 + 5) % values.len()] >> 64,
+        ]
+        .iter()
+        {
             if b == 0 {
                 continue;
             }
             let (q, r) = div_rem(&bn(&from_u128_limbs(a)), &bn(&from_u128_limbs(b)));
-            assert_eq!(q.limbs, bn(&from_u128_limbs(a / b)).limbs, "{:#x} / {:#x}", a, b);
-            assert_eq!(r.limbs, bn(&from_u128_limbs(a % b)).limbs, "{:#x} % {:#x}", a, b);
+            assert_eq!(
+                q.limbs,
+                bn(&from_u128_limbs(a / b)).limbs,
+                "{:#x} / {:#x}",
+                a,
+                b
+            );
+            assert_eq!(
+                r.limbs,
+                bn(&from_u128_limbs(a % b)).limbs,
+                "{:#x} % {:#x}",
+                a,
+                b
+            );
         }
     }
 }
@@ -2109,7 +2273,12 @@ fn div_rem_exact_division() {
                 let a = bn(&ref_mul(&q.limbs, &b.limbs));
                 let (got_q, got_r) = div_rem(&a, &b);
                 assert_eq!(got_q.limbs, q.limbs, "({:?} * {:?}) / b", q.limbs, b.limbs);
-                assert!(got_r.limbs.is_empty(), "({:?} * {:?}) % b", q.limbs, b.limbs);
+                assert!(
+                    got_r.limbs.is_empty(),
+                    "({:?} * {:?}) % b",
+                    q.limbs,
+                    b.limbs
+                );
             }
         }
     }
@@ -2140,8 +2309,16 @@ fn div_rem_known_quotient_and_remainder() {
         };
         let a = &bn(&ref_mul(&q.limbs, &b.limbs)) + &r;
         let (got_q, got_r) = div_rem(&a, &b);
-        assert_eq!(got_q.limbs, q.limbs, "quotient of {:?} / {:?}", a.limbs, b.limbs);
-        assert_eq!(got_r.limbs, r.limbs, "remainder of {:?} / {:?}", a.limbs, b.limbs);
+        assert_eq!(
+            got_q.limbs, q.limbs,
+            "quotient of {:?} / {:?}",
+            a.limbs, b.limbs
+        );
+        assert_eq!(
+            got_r.limbs, r.limbs,
+            "remainder of {:?} / {:?}",
+            a.limbs, b.limbs
+        );
     }
 }
 
@@ -2176,6 +2353,11 @@ fn div_rem_quotient_bound() {
         }
         let (q, _) = div_rem(&a, &b);
         let d = a.bits() - b.bits();
-        assert!(q.bits() == d || q.bits() == d + 1, "bits of {:?} / {:?}", a.limbs, b.limbs);
+        assert!(
+            q.bits() == d || q.bits() == d + 1,
+            "bits of {:?} / {:?}",
+            a.limbs,
+            b.limbs
+        );
     }
 }

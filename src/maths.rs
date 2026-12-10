@@ -27,7 +27,7 @@ pub trait Group: Monoid {
 /// (R, +, 0): always an abelian group.
 #[derive(Clone, Copy)]
 pub struct Additive<'a, R>(pub &'a R);
- 
+
 /// (R, *, 1): only a monoid, since 0 (and other non-units) have no inverse.
 #[derive(Clone, Copy)]
 pub struct Multiplicative<'a, R>(pub &'a R);
@@ -60,7 +60,7 @@ where
     M: Monoid,
 {
     let iter = k.iter_bits_msb();
-    let mut q  = m.identity();
+    let mut q = m.identity();
 
     for bit in iter {
         q = m.op(&q, &q);
@@ -73,7 +73,6 @@ where
 
     q
 }
-
 
 #[cfg(test)]
 #[path = "maths_tests.rs"]

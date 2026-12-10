@@ -1,4 +1,8 @@
-use crypto::{groups::fp::FpGroup, maths::{Inv, Modular}, elem::Elem};
+use crypto::{
+    elem::Elem,
+    groups::fp::FpGroup,
+    maths::{Inv, Modular},
+};
 
 fn main() {
     let p = FpGroup::prime25519();

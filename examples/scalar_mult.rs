@@ -1,5 +1,6 @@
 use crypto::{
-    bits::BitsIterator, maths::{Group, Monoid, Scalar, Semigroup, group_scalar_pow},
+    bits::BitsIterator,
+    maths::{Group, Monoid, Scalar, Semigroup, group_scalar_pow},
 };
 
 pub struct S(u64);
@@ -13,7 +14,7 @@ impl Scalar for S {
 
 #[derive(Clone)]
 pub struct MyGroup {
-    modulo: u64
+    modulo: u64,
 }
 
 impl Default for MyGroup {

@@ -7,6 +7,6 @@ use crate::{bn::BigNum, weierstrass::Weierstrass};
 
 // impl EcGroup {
 //     pub fn example() {
-        
+
 //     }
 // }

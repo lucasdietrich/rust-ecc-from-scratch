@@ -1,10 +1,11 @@
 pub mod bits;
 pub mod bn;
 pub mod bn_prim;
+pub mod curves;
+pub mod ecgroup;
+pub mod elem;
+pub mod geometry;
+pub mod groups;
 pub mod maths;
 pub mod utils;
 pub mod weierstrass;
-pub mod geometry;
-pub mod ecgroup;
-pub mod elem;
-pub mod groups;

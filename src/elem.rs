@@ -1,5 +1,11 @@
-use std::{fmt::Display, ops::{Add, Div, Mul, Neg, Sub}};
-use crate::{bn::BigNum, maths::{Field, Group, Inv, Modular, Ring, Semigroup}};
+use crate::{
+    bn::BigNum,
+    maths::{Field, Group, Inv, Modular, Ring, Semigroup},
+};
+use std::{
+    fmt::Display,
+    ops::{Add, Div, Mul, Neg, Sub},
+};
 
 #[derive(Debug, Clone)]
 pub struct Elem<'g, G: Semigroup> {
@@ -69,7 +75,7 @@ impl<'a, F: Field, T: AsRef<F::Elem>> Div<T> for &Elem<'a, F> {
 
 impl<'a, F: Field> Inv for Elem<'a, F> {
     type Output = Elem<'a, F>;
-    
+
     fn inv(&self) -> Self::Output {
         let inv = self.group.inv(&self.number).expect("division by zero");
         Elem::new(inv, self.group)
@@ -77,7 +83,8 @@ impl<'a, F: Field> Inv for Elem<'a, F> {
 }
 
 impl<G: Modular> Display for Elem<'_, G>
-    where G::Elem: Display
+where
+    G::Elem: Display,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} [mod {}]", &self.number, self.group.modulus())

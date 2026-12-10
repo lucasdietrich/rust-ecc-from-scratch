@@ -1,11 +1,15 @@
-use crate::{bn::{BigNum, ZMulGroup}, maths::{Field, Group, Modular, Monoid, Multiplicative, Ring, Semigroup, group_scalar_pow}, elem::Elem};
+use crate::{
+    bn::{BigNum, ZMulGroup},
+    elem::Elem,
+    maths::{Field, Group, Modular, Monoid, Multiplicative, Ring, Semigroup, group_scalar_pow},
+};
 
 pub type Fp<'g> = Elem<'g, FpGroup>;
 
 // Field(Z/pZ*,+,*) with p prime
 #[derive(Clone)]
 pub struct FpGroup {
-    pub prime: BigNum
+    pub prime: BigNum,
 }
 
 impl FpGroup {
@@ -74,9 +78,10 @@ impl Modular for Multiplicative<'_, FpGroup> {
 }
 
 impl Ring for FpGroup {
-    type Multiplicative<'a> = Multiplicative<'a, FpGroup>
-        where
-            Self: 'a;
+    type Multiplicative<'a>
+        = Multiplicative<'a, FpGroup>
+    where
+        Self: 'a;
 
     fn multiplicative(&self) -> Multiplicative<'_, Self> {
         Multiplicative(self)

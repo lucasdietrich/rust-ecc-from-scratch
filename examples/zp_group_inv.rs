@@ -1,5 +1,8 @@
-use crypto::{bn::BigNum, groups, maths::{Group, Modular, Semigroup}};
-
+use crypto::{
+    bn::BigNum,
+    groups,
+    maths::{Group, Modular, Semigroup},
+};
 
 fn main() {
     let group = groups::fp::FpGroup::prime25519();

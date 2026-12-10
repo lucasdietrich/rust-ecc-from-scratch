@@ -1,10 +1,13 @@
-use crate::{bn::BigNum, maths::{Group, Modular, Monoid, Semigroup, group_scalar_pow}};
+use crate::{
+    bn::BigNum,
+    maths::{Group, Modular, Monoid, Semigroup, group_scalar_pow},
+};
 
 // (Z/aZ, +)
 
 #[derive(Clone)]
 pub struct CyclicGroup {
-    pub modulus: BigNum
+    pub modulus: BigNum,
 }
 
 impl CyclicGroup {
