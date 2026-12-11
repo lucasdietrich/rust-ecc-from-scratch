@@ -68,6 +68,8 @@ Curve (short Weierstrass form):
 E : y^2 = x^3 + a x + b \pmod p
 ```
 
+![weierstrass-curve-demo.png](weierstrass-curve-demo.png)
+
 Neutral element and inverses:
 
 ```math
