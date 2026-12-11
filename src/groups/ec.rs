@@ -23,7 +23,7 @@ impl<'p> Semigroup for EcGroup<'p> {
     //  p + Id = p
     //  Id + q = q
     //  p + p => lambda = (3x² + a) / (2y)
-    //  p + q => lambda = (y2 - y1) / (x2 - y1)
+    //  p + q => lambda = (y2 - y1) / (x2 - x1)
     fn op(&self, p: &Self::Elem, q: &Self::Elem) -> Self::Elem {
         let zero = &self.param.ecgroup().identity();
         if q == zero {
@@ -33,6 +33,13 @@ impl<'p> Semigroup for EcGroup<'p> {
         } else {
             let (x1, y1) = (p.x(), p.y());
             let (x2, y2) = (q.x(), q.y());
+
+            // P + (-P) = O: vertical line, meets the curve "at infinity".
+            // Also covers doubling a point with y = 0 (2-torsion), where 2y = 0.
+            if x1 == x2 && (y1 + y2) == *zero.y() {
+                return zero.clone();
+            }
+
             let lambda = if p == q {
                 let xsquared = x1 * x1;
                 let threexsquared = &xsquared + &xsquared + xsquared;
