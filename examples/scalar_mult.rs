@@ -1,6 +1,5 @@
 use crypto::{
-    bits::BitsIterator,
-    maths::{Group, Monoid, Scalar, Semigroup, group_scalar_pow},
+    bits::BitsIterator, bn::Bn, maths::{Group, Monoid, Scalar, Semigroup, group_scalar_pow},
 };
 
 pub struct S(u64);
@@ -41,8 +40,8 @@ fn main() {
     let group = MyGroup::default();
 
     let k = S(3);
-    let p = 7;
+    let p = 7u64;
 
-    let mult = group_scalar_pow(&group, &k, &p);
+    let mult = group_scalar_pow(&group, &k, p);
     println!("k * p = {} * {} = {} [mod {}]", k.0, p, mult, group.modulo);
 }

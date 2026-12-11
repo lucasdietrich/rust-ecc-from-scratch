@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 use crate::{
     bn::BigNum,
-    maths::{Group, Modular, Monoid, Semigroup, group_scalar_pow},
+    maths::{Group, Modular, Monoid, Semigroup},
 };
 
 // (Z/aZ, +)

@@ -70,20 +70,22 @@ pub trait Modular: Monoid {
 
 // computes P * P * ... (k times) ... * P
 // with multiply then add technique
-pub fn group_scalar_pow<S, M>(m: &M, k: &S, p: &M::Elem) -> M::Elem
+pub fn group_scalar_pow<S, M, T>(m: &M, k: &S, p: T) -> M::Elem
 where
     S: Scalar,
     M: Monoid,
+    T: Into<M::Elem>,
 {
     let iter = k.iter_bits_msb();
     let mut q = m.identity();
+    let p = p.into();
 
     for bit in iter {
         q = m.op(&q, &q);
 
         // not constant time
         if bit {
-            q = m.op(&q, p)
+            q = m.op(&q, &p)
         }
     }
 

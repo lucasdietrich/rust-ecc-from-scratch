@@ -560,7 +560,7 @@ pub struct ZMulGroup;
 
 impl ZMulGroup {
     pub fn pow<S: Scalar>(base: impl Into<BigNum>, power: &S) -> BigNum {
-        group_scalar_pow(&ZMulGroup, power, &base.into())
+        group_scalar_pow(&ZMulGroup, power, base)
     }
 }
 
@@ -581,6 +581,12 @@ impl Monoid for ZMulGroup {
 impl AsRef<BigNum> for BigNum {
     fn as_ref(&self) -> &BigNum {
         self
+    }
+}
+
+impl From<&BigNum> for BigNum {
+    fn from(value: &BigNum) -> Self {
+        value.clone()
     }
 }
 

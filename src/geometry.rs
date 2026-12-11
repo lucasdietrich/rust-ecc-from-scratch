@@ -87,3 +87,9 @@ impl<'g, G: Group> AsRef<GroupPoint<'g, G>> for GroupPoint<'g, G> {
         self
     }
 }
+
+impl<'g, G: Group + Clone> From<&GroupPoint<'g, G>> for GroupPoint<'g, G> {
+    fn from(value: &GroupPoint<'g, G>) -> Self {
+        value.clone()
+    }
+}

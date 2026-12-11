@@ -1,9 +1,7 @@
 use std::fmt::Display;
 
 use crate::{
-    bn::{BigNum, ZMulGroup},
-    elem::Elem,
-    maths::{Group, Modular, Monoid, Multiplicative, Ring, Semigroup, group_scalar_pow},
+    bn::{BigNum, Bn, ZMulGroup}, elem::Elem, maths::{Group, Modular, Monoid, Multiplicative, Ring, Semigroup, group_scalar_pow},
 };
 
 pub type Fp<'g> = Elem<'g, FpGroup>;
@@ -17,7 +15,7 @@ pub struct FpGroup {
 impl FpGroup {
     pub fn prime25519() -> FpGroup {
         // prime = 2²⁵⁵ - 19
-        let prime = &ZMulGroup::pow(2, &BigNum::from(255)) - 19;
+        let prime = &ZMulGroup::pow(2, &Bn::from(255)) - 19;
         FpGroup { prime }
     }
 
@@ -63,10 +61,9 @@ impl Monoid for Multiplicative<'_, FpGroup> {
 
 impl Group for Multiplicative<'_, FpGroup> {
     fn inverse(&self, a: &Self::Elem) -> Self::Elem {
-        let two: BigNum = 2.into();
         // with p prime, it exists (a, b) in Z² as ax + bp = 1 => 1/a exists
         // fermat's little theorem states that a^(p-1)= 1 [mod p] => 1/a = a^(p-2) [mod p]
-        group_scalar_pow(self, &(&self.0.prime - two), a)
+        group_scalar_pow(self, &(&self.0.prime - 2), a)
     }
 }
 

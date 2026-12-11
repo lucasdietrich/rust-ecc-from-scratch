@@ -6,5 +6,4 @@ pub mod elem;
 pub mod geometry;
 pub mod groups;
 pub mod maths;
-pub mod utils;
 pub mod weierstrass;

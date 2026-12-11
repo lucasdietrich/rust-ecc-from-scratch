@@ -1,7 +1,7 @@
 use std::{fmt::Display, str::FromStr};
 
 use crate::{
-    bn::{BigNum, Bn}, elem::Elem, geometry::{GroupPoint, PointRef}, groups::{ec::EcGroup, fp::FpGroup}, weierstrass::Weierstrass,
+    bn::{BigNum, Bn}, geometry::GroupPoint, groups::{ec::EcGroup, fp::FpGroup}, weierstrass::Weierstrass,
 };
 
 #[derive(Debug)]

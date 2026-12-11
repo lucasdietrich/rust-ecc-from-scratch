@@ -1,6 +1,4 @@
-use crate::{
-    maths::{Field, Group, Inv, Modular, Ring, Semigroup},
-};
+use crate::maths::{Field, Group, Inv, Ring, Semigroup};
 use std::{
     fmt::Display,
     ops::{Add, Div, Mul, Neg, Sub},

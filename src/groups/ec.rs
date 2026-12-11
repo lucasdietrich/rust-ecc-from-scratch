@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crate::{bn::BigNum, curves::EcParam, elem::Elem, geometry::{GroupPoint, Point}, groups::fp::FpGroup, maths::{Group, Monoid, Semigroup}};
+use crate::{curves::EcParam, elem::Elem, geometry::{GroupPoint, Point}, groups::fp::FpGroup, maths::{Group, Monoid, Semigroup}};
 
 pub struct EcGroup<'p> {
     param: &'p EcParam
