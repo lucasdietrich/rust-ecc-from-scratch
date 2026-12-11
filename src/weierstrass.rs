@@ -21,7 +21,7 @@ impl Weierstrass<'_> {
         let y = Elem::new(p.y().clone(), self.fp);
         let y2 = &y * &y;
         let x3 = &x * &x * &x;
-        ((x3 + &self.a * x) + &self.b) == y2
+        x3 + &self.a * x + &self.b == y2
     }
 }
 

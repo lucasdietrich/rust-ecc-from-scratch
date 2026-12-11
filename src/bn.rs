@@ -16,8 +16,19 @@ use crate::{
 
 pub type Bn = BigNum;
 
+pub enum Radix {
+    Bin,
+    Oct,
+    Dec,
+    Hex,
+}
+
+#[derive(Debug)]
+pub struct UnsupportedBase;
+
 pub const LIMB_SIZE_BITS: usize = size_of::<u64>() * 8;
 
+// naive bignum implementation
 #[derive(Clone, PartialEq, Eq)]
 pub struct BigNum {
     limbs: Vec<u64>, // lsb first (msb is non-zero)
@@ -120,11 +131,43 @@ impl BigNum {
         }
     }
 
-    pub fn to_base(&self, base: u64, prefix: bool) -> Result<String, Infallible> {
-        const digits: &[char] = &[
-            '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
-        ];
-        todo!()
+    // prefer an optimized approach for power for 2 (e.g. 8, 16)
+    pub fn to_base(&self, base: u64, prefix: bool) -> Result<String, UnsupportedBase> {
+        if base == 2 {
+            return Ok(self.to_bin_repr(prefix, false));
+        }
+
+        let prefix_str = match base {
+            8 => "0o",
+            10 => "",
+            16 => "0x",
+            _ => return Err(UnsupportedBase),
+        };
+
+        let mut digits: Vec<u8> = Vec::new();
+
+        if self.is_zero() {
+            digits.push(b'0');
+        } else {
+            const DIGITS: &[u8; 16] = b"0123456789abcdef";
+
+            let base: BigNum = base.into();
+            let mut q = self.clone();
+            let mut r;
+            while !q.is_zero() {
+                (q, r) = q.divrem(&base);
+                let digit_value = *r.limbs.get(0).unwrap_or(&0);
+                digits.push(DIGITS[digit_value as usize]);
+            }
+        }
+
+        let mut string = String::with_capacity(prefix_str.len() + digits.len());
+        if prefix {
+            string.push_str(prefix_str);
+        }
+        string.extend(digits.iter().rev().map(|c| *c as char));
+
+        Ok(string)
     }
 
     pub fn to_bin_repr(
@@ -147,20 +190,7 @@ impl BigNum {
     }
 
     pub fn to_dec(&self) -> String {
-        if self.is_zero() {
-            return "0".to_string();
-        }
-
-        let base10: BigNum = 10.into();
-        let mut q = self.clone();
-        let mut r;
-        let mut string = String::new();
-        while !q.is_zero() {
-            (q, r) = q.divrem(&base10);
-            let digit = *r.limbs.get(0).unwrap_or(&0) as u8 + b'0';
-            string.insert(0, digit as char);
-        }
-        string
+        self.to_base(10, false).unwrap()
     }
 }
 
@@ -212,6 +242,7 @@ impl FromStr for BigNum {
 impl<T: AsRef<BigNum>> Sub<T> for &BigNum {
     type Output = BigNum;
 
+    // complexity: time O(n) space m
     fn sub(self, rhs: T) -> Self::Output {
         let rhs = rhs.as_ref();
         if rhs.bits() > self.bits() {
@@ -244,6 +275,7 @@ impl<T: AsRef<BigNum>> Sub<T> for &BigNum {
 impl<T: AsRef<BigNum>> Add<T> for &BigNum {
     type Output = BigNum;
 
+    // complexity: time O(n) space max(n + m)
     fn add(self, rhs: T) -> Self::Output {
         let rhs = rhs.as_ref();
         let (big, small) = match self.len() > rhs.len() {
@@ -276,6 +308,7 @@ impl<T: AsRef<BigNum>> Add<T> for &BigNum {
 impl<T: AsRef<BigNum>> Mul<T> for &BigNum {
     type Output = BigNum;
 
+    // time O(n²) space n
     fn mul(self, rhs: T) -> Self::Output {
         let rhs = rhs.as_ref();
         let (big, small) = match self.len() > rhs.len() {
@@ -320,36 +353,8 @@ impl<T: AsRef<BigNum>> Mul<T> for &BigNum {
     }
 }
 
-impl Shr<usize> for BigNum {
-    type Output = BigNum;
-
-    fn shr(mut self, rhs: usize) -> Self::Output {
-        if rhs >= self.bits() {
-            self.clear();
-            return self;
-        }
-
-        let limbs_shift = rhs / LIMB_SIZE_BITS;
-        let bits_shift = rhs % LIMB_SIZE_BITS;
-
-        // todo optimize passes: 1 pass
-        self.limbs.drain(0..limbs_shift);
-
-        if bits_shift != 0 {
-            // second pass
-            self.limbs.iter_mut().rev().fold(0, |high_bits, l| {
-                let new_hb = *l << (LIMB_SIZE_BITS - bits_shift);
-                *l = high_bits | (*l >> bits_shift);
-                new_hb
-            });
-        }
-
-        self.normalize();
-        self
-    }
-}
-
 impl BigNum {
+    // O(n²) ?
     pub fn divrem<T: AsRef<BigNum>>(&self, rhs: T) -> (BigNum, BigNum) {
         let (n, d) = (self, rhs.as_ref());
         if d.bits() > n.bits() {
@@ -392,10 +397,41 @@ impl<T: AsRef<BigNum>> Rem<T> for &BigNum {
     }
 }
 
+impl Shr<usize> for BigNum {
+    type Output = BigNum;
+
+    // time O(n)
+    fn shr(mut self, rhs: usize) -> Self::Output {
+        if rhs >= self.bits() {
+            self.clear();
+            return self;
+        }
+
+        let limbs_shift = rhs / LIMB_SIZE_BITS;
+        let bits_shift = rhs % LIMB_SIZE_BITS;
+
+        // todo optimize passes: 1 pass
+        self.limbs.drain(0..limbs_shift);
+
+        if bits_shift != 0 {
+            // second pass
+            self.limbs.iter_mut().rev().fold(0, |high_bits, l| {
+                let new_hb = *l << (LIMB_SIZE_BITS - bits_shift);
+                *l = high_bits | (*l >> bits_shift);
+                new_hb
+            });
+        }
+
+        self.normalize();
+        self
+    }
+}
+
 // try to avoid allocating
 impl Shl<usize> for BigNum {
     type Output = BigNum;
 
+    // time O(n)
     fn shl(self, rhs: usize) -> Self::Output {
         if self.is_zero() {
             return self;

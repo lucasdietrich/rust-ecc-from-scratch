@@ -15,8 +15,7 @@ pub struct FpGroup {
 impl FpGroup {
     pub fn prime25519() -> FpGroup {
         // prime = 2²⁵⁵ - 19
-        let nineteen: BigNum = 19.into();
-        let prime = &ZMulGroup::pow(2, &BigNum::from(255)) - nineteen;
+        let prime = &ZMulGroup::pow(2, &BigNum::from(255)) - 19;
         FpGroup { prime }
     }
 
@@ -89,18 +88,5 @@ impl Ring for FpGroup {
 
     fn multiplicative(&self) -> Multiplicative<'_, Self> {
         Multiplicative(self)
-    }
-}
-
-impl Field for FpGroup {
-    fn inv(&self, a: &Self::Elem) -> Option<Self::Elem> {
-        Some(self.multiplicative().inverse(a))
-
-        // TODO what to do with zero ??
-        // if a.is_zero() {
-        //     None
-        // } else {
-        //     Some(self.multiplicative().inverse(a))
-        // }
     }
 }

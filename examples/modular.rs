@@ -30,5 +30,6 @@ fn main() {
 
     println!("e / b = {}", e / &b);
 
-    println!("0⁻¹: {}", zero.inv())
+    // panic
+    // println!("0⁻¹: {}", zero.inv())
 }

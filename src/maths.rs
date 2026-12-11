@@ -43,9 +43,25 @@ pub trait Ring: Group {
 }
 
 /// A ring where every non-zero element is invertible (gives `Div`).
-pub trait Field: Ring {
+pub trait Field: Ring
+{
     /// None exactly when `a` is zero.
     fn inv(&self, a: &Self::Elem) -> Option<Self::Elem>;
+}
+
+// Auto implement Field for a Ring if its multiplicative monoid is a group
+impl<T> Field for T
+    where 
+        T: Ring,
+        for<'a> T::Multiplicative<'a>: Group,
+{
+    fn inv(&self, a: &Self::Elem) -> Option<Self::Elem> {
+        if a == &self.identity() { // + identity
+            None
+        } else {
+            Some(self.multiplicative().inverse(a))
+        }
+    }
 }
 
 pub trait Modular: Monoid {
