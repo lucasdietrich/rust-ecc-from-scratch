@@ -2,6 +2,8 @@
 
 This is a personal learning project where I implement ECDSA from scratch in Rust. It includes big number arithmetic, finite fields, elliptic curves and ECDSA signatures. I'm really happy with how far I got :) mostly on my own and with very little AI help.
 
+Effort: ~30 hours
+
 Improvements and future work in [todo.md](./todo.md)
 
 ## ECDSA usage
