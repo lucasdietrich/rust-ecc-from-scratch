@@ -7,7 +7,7 @@ fn fp17() -> FpGroup {
 }
 
 fn elem(n: u64, p: &FpGroup) -> Elem<'_, FpGroup> {
-    Elem::new(n.into(), p)
+    Elem::new(n, p)
 }
 
 #[test]

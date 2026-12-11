@@ -1,3 +1,5 @@
+use std::fmt::Display;
+
 use crate::{
     bn::BigNum,
     maths::{Group, Modular, Monoid, Semigroup, group_scalar_pow},
@@ -39,5 +41,11 @@ impl Group for CyclicGroup {
 impl Modular for CyclicGroup {
     fn modulus(&self) -> &Self::Elem {
         &self.modulus
+    }
+}
+
+impl Display for CyclicGroup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "mod {}", self.modulus())
     }
 }

@@ -8,12 +8,12 @@ fn main() {
     let p = FpGroup::prime25519();
     println!("{}", p.modulus());
 
-    let a = Elem::new(17.into(), &p);
+    let a = Elem::new(17, &p);
     println!("a: {}", a);
-    let b = Elem::new(2.into(), &p);
+    let b = Elem::new(2, &p);
     println!("b: {}", b);
 
-    let zero = Elem::new(0.into(), &p);
+    let zero = Elem::new(0, &p);
 
     println!("-b: {}", -b.clone());
 

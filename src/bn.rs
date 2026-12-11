@@ -1,6 +1,5 @@
 use std::{
     cmp::Ordering,
-    convert::Infallible,
     fmt::{Debug, Display},
     iter::{Rev, zip},
     ops::{Add, Div, Mul, Rem, Shl, Shr, Sub},
@@ -191,6 +190,10 @@ impl BigNum {
 
     pub fn to_dec(&self) -> String {
         self.to_base(10, false).unwrap()
+    }
+
+    pub fn to_hex(&self) -> String {
+        self.to_base(16, true).unwrap()
     }
 }
 

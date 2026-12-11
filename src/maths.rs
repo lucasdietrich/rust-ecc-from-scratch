@@ -11,7 +11,7 @@ pub trait Scalar {
     fn iter_bits_msb(&self) -> impl BitsIterator;
 }
 
-pub trait Semigroup: Clone {
+pub trait Semigroup {
     type Elem: Clone + PartialEq + Eq; // TODO check for object validity in the group
 
     fn op(&self, lhs: &Self::Elem, rhs: &Self::Elem) -> Self::Elem;

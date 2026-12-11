@@ -1,5 +1,4 @@
 use crate::{
-    bn::BigNum,
     maths::{Field, Group, Inv, Modular, Ring, Semigroup},
 };
 use std::{
@@ -14,15 +13,23 @@ pub struct Elem<'g, G: Semigroup> {
 }
 
 // implement AsRef<BigNum> if G type is Elem
-impl<G: Semigroup<Elem = BigNum>> AsRef<BigNum> for Elem<'_, G> {
-    fn as_ref(&self) -> &BigNum {
-        &self.number.as_ref()
+impl<'g, G: Semigroup> AsRef<G::Elem> for Elem<'g, G> {
+    fn as_ref(&self) -> &G::Elem {
+        &self.number
     }
 }
 
 impl<'g, G: Semigroup> Elem<'g, G> {
-    pub fn new(number: G::Elem, group: &'g G) -> Elem<'g, G> {
-        Elem { number, group }
+    pub fn new<T: Into<G::Elem>>(number: T, group: &'g G) -> Elem<'g, G> {
+        Elem { number: number.into(), group }
+    }
+
+    pub fn group(&self) -> &'g G {
+        self.group
+    }
+
+    pub fn inner(&self) -> &G::Elem {
+        &self.number
     }
 }
 
@@ -82,12 +89,13 @@ impl<'a, F: Field> Inv for Elem<'a, F> {
     }
 }
 
-impl<G: Modular> Display for Elem<'_, G>
+impl<G: Semigroup> Display for Elem<'_, G>
 where
+    G: Display,
     G::Elem: Display,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} [mod {}]", &self.number, self.group.modulus())
+        write!(f, "{} [{}]", &self.number, self.group)
     }
 }
 

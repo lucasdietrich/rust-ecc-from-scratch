@@ -1,7 +1,9 @@
+use std::fmt::Display;
+
 use crate::{
     bn::{BigNum, ZMulGroup},
     elem::Elem,
-    maths::{Field, Group, Modular, Monoid, Multiplicative, Ring, Semigroup, group_scalar_pow},
+    maths::{Group, Modular, Monoid, Multiplicative, Ring, Semigroup, group_scalar_pow},
 };
 
 pub type Fp<'g> = Elem<'g, FpGroup>;
@@ -88,5 +90,11 @@ impl Ring for FpGroup {
 
     fn multiplicative(&self) -> Multiplicative<'_, Self> {
         Multiplicative(self)
+    }
+}
+
+impl Display for FpGroup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "mod {}", self.modulus())
     }
 }

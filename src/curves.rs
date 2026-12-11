@@ -1,10 +1,7 @@
 use std::{fmt::Display, str::FromStr};
 
 use crate::{
-    bn::{BigNum, Bn},
-    geometry::Point,
-    groups::fp::FpGroup,
-    weierstrass::Weierstrass,
+    bn::{BigNum, Bn}, elem::Elem, geometry::{GroupPoint, PointRef}, groups::{ec::EcGroup, fp::FpGroup}, weierstrass::Weierstrass,
 };
 
 #[derive(Debug)]
@@ -59,6 +56,17 @@ impl EcParam {
         debug_assert!(ecparam.check_integrity().is_ok());
         ecparam
     }
+    // RFC 6979, appendix A.2.5 (P-256):
+    // d  = C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721
+    // Ux = 60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB6
+    // Uy = 7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299
+    pub fn secp256r1_reference_test(&self) -> (BigNum, GroupPoint<'_, FpGroup>) {
+        let d = BigNum::from_str("0xC9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721").unwrap();
+        let ux = BigNum::from_str("0x60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB6").unwrap();
+        let uy = BigNum::from_str("0x7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299").unwrap();
+
+        (d, GroupPoint::new(&self.group, ux, uy))
+    }
 
     // https://std.neuromancer.sk/secg/secp521r1
     pub fn secp521r1() -> EcParam {
@@ -94,8 +102,22 @@ impl EcParam {
         }
     }
 
-    pub fn generator(&self) -> Point<'_> {
-        Point(&self.gx, &self.gy)
+    pub fn name(&self) -> &'static str  {
+        self.name
+    }
+
+    // get Fp = Z/pZ group
+    pub fn fpgroup(&self) -> &FpGroup {
+        &self.group
+    }
+
+    // get E(Fp)
+    pub fn ecgroup(&self) -> EcGroup<'_> {
+        EcGroup::new(self)
+    }
+
+    pub fn generator(&self) -> GroupPoint<'_, FpGroup> {
+        GroupPoint::new(&self.fpgroup(), self.gx.clone(), self.gy.clone())
     }
 
     pub fn weierstrass(&self) -> Weierstrass<'_> {

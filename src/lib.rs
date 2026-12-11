@@ -2,7 +2,6 @@ pub mod bits;
 pub mod bn;
 pub mod bn_prim;
 pub mod curves;
-pub mod ecgroup;
 pub mod elem;
 pub mod geometry;
 pub mod groups;

@@ -1,4 +1,4 @@
-use crypto::{bn::BigNum, geometry::Point, groups::fp::FpGroup, weierstrass::Weierstrass};
+use crypto::{bn::BigNum, geometry::{GroupPoint}, groups::fp::FpGroup, weierstrass::Weierstrass};
 
 fn main() {
     let fp = FpGroup::prime25519();
@@ -8,7 +8,7 @@ fn main() {
     let n = 1000u64;
     for i in 0..n {
         for j in 0..n {
-            let p = Point(&i.into(), &j.into());
+            let p = GroupPoint::new(&fp, i, j);
             if w.contains(p) {
                 println!("({}, {}) in {}", i, j, w);
             }
