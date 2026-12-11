@@ -1,7 +1,9 @@
 use std::fmt::Display;
 
 use crate::{
-    bn::{BigNum, Bn, ZMulGroup}, elem::Elem, maths::{Group, Modular, Monoid, Multiplicative, Ring, Semigroup, group_scalar_pow},
+    bn::{BigNum, Bn, ZMulGroup},
+    elem::Elem,
+    maths::{Group, Modular, Monoid, Multiplicative, Ring, Semigroup, group_scalar_pow},
 };
 
 pub type Fp<'g> = Elem<'g, FpGroup>;

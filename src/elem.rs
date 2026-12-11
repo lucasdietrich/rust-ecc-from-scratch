@@ -1,4 +1,7 @@
-use crate::maths::{Field, Group, Inv, Ring, Semigroup};
+use crate::{
+    bits::BitsIterator,
+    maths::{Field, Group, Inv, Ring, Scalar, Semigroup},
+};
 use std::{
     fmt::Display,
     ops::{Add, Div, Mul, Neg, Sub},
@@ -19,7 +22,10 @@ impl<'g, G: Semigroup> AsRef<G::Elem> for Elem<'g, G> {
 
 impl<'g, G: Semigroup> Elem<'g, G> {
     pub fn new<T: Into<G::Elem>>(number: T, group: &'g G) -> Elem<'g, G> {
-        Elem { number: number.into(), group }
+        Elem {
+            number: number.into(),
+            group,
+        }
     }
 
     pub fn group(&self) -> &'g G {
@@ -103,6 +109,8 @@ impl<'a, G: Semigroup> PartialEq for Elem<'a, G> {
     }
 }
 
+impl<'a, G: Semigroup> Eq for Elem<'a, G> { }
+
 // & additions, sub, ....
 
 impl<'a, G: Group, T: AsRef<G::Elem>> Add<T> for Elem<'a, G> {
@@ -142,6 +150,15 @@ impl<'a, F: Field, T: AsRef<F::Elem>> Div<T> for Elem<'a, F> {
 
     fn div(self, rhs: T) -> Self::Output {
         &self / rhs
+    }
+}
+
+impl<'a, G: Semigroup> Scalar for Elem<'a, G>
+where
+    G::Elem: Scalar,
+{
+    fn iter_bits_msb(&self) -> impl BitsIterator {
+        self.number.iter_bits_msb()
     }
 }
 

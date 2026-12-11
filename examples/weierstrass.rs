@@ -1,4 +1,4 @@
-use crypto::{bn::BigNum, geometry::{GroupPoint}, groups::fp::FpGroup, weierstrass::Weierstrass};
+use crypto::{bn::BigNum, geometry::GroupPoint, groups::fp::FpGroup, weierstrass::Weierstrass};
 
 fn main() {
     let fp = FpGroup::prime25519();

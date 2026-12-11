@@ -1,7 +1,10 @@
 use std::{fmt::Display, str::FromStr};
 
 use crate::{
-    bn::{BigNum, Bn}, geometry::GroupPoint, groups::{ec::EcGroup, fp::FpGroup}, weierstrass::Weierstrass,
+    bn::{BigNum, Bn},
+    geometry::GroupPoint,
+    groups::{ec::EcGroup, fp::FpGroup},
+    weierstrass::Weierstrass,
 };
 
 #[derive(Debug)]
@@ -11,10 +14,11 @@ pub struct EcParam {
     name: &'static str,
     // prime: BigNum,
     group: FpGroup,
-    a: BigNum,
-    b: BigNum,
-    gx: BigNum,
-    gy: BigNum,
+    a: BigNum, // curve coeff x¹
+    b: BigNum, // curve coeff x⁰
+    gx: BigNum, // generator x
+    gy: BigNum, // generator y
+    n: BigNum, // generator order
 }
 
 impl Display for EcParam {
@@ -42,6 +46,7 @@ impl EcParam {
             .unwrap();
         let gy = Bn::from_str("0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5")
             .unwrap();
+        let n = Bn::from_str("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551").unwrap();
 
         let group = FpGroup::new_unchecked(prime);
 
@@ -52,6 +57,7 @@ impl EcParam {
             b,
             gx,
             gy,
+            n,
         };
         debug_assert!(ecparam.check_integrity().is_ok());
         ecparam
@@ -61,9 +67,15 @@ impl EcParam {
     // Ux = 60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB6
     // Uy = 7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299
     pub fn secp256r1_reference_test(&self) -> (BigNum, GroupPoint<'_, FpGroup>) {
-        let d = BigNum::from_str("0xC9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721").unwrap();
-        let ux = BigNum::from_str("0x60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB6").unwrap();
-        let uy = BigNum::from_str("0x7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299").unwrap();
+        let d =
+            BigNum::from_str("0xC9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721")
+                .unwrap();
+        let ux =
+            BigNum::from_str("0x60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB6")
+                .unwrap();
+        let uy =
+            BigNum::from_str("0x7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299")
+                .unwrap();
 
         (d, GroupPoint::new(&self.group, ux, uy))
     }
@@ -79,6 +91,7 @@ impl EcParam {
             .unwrap();
         let gy = Bn::from_str("0x011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650")
             .unwrap();
+        let n = Bn::from_str("0x01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409").unwrap();
 
         let group = FpGroup::new_unchecked(prime);
 
@@ -89,6 +102,7 @@ impl EcParam {
             b,
             gx,
             gy,
+            n,
         };
         debug_assert!(ecparam.check_integrity().is_ok());
         ecparam
@@ -102,7 +116,7 @@ impl EcParam {
         }
     }
 
-    pub fn name(&self) -> &'static str  {
+    pub fn name(&self) -> &'static str {
         self.name
     }
 
@@ -118,6 +132,10 @@ impl EcParam {
 
     pub fn generator(&self) -> GroupPoint<'_, FpGroup> {
         GroupPoint::new(&self.fpgroup(), self.gx.clone(), self.gy.clone())
+    }
+
+    pub fn n(&self) -> &BigNum {
+        &self.n
     }
 
     pub fn weierstrass(&self) -> Weierstrass<'_> {

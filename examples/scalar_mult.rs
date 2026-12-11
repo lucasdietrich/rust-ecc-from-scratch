@@ -1,5 +1,7 @@
 use crypto::{
-    bits::BitsIterator, bn::Bn, maths::{Group, Monoid, Scalar, Semigroup, group_scalar_pow},
+    bits::BitsIterator,
+    bn::Bn,
+    maths::{Group, Monoid, Scalar, Semigroup, group_scalar_pow},
 };
 
 pub struct S(u64);

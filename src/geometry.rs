@@ -1,4 +1,4 @@
-use std::fmt::Display;
+use std::{fmt::Display, ops::Add};
 
 use crate::{bn::BigNum, elem::Elem, maths::Group};
 
@@ -7,8 +7,6 @@ pub trait Point: PartialEq + Eq {
     fn x(&self) -> &Self::Elem;
     fn y(&self) -> &Self::Elem;
 }
-
-
 
 // Todo evaluate
 // pub trait Point<G: Group> {
@@ -47,18 +45,24 @@ impl Display for PointRef<'_> {
 pub struct GroupPoint<'g, G: Group> {
     // group: &'g G,
     x: Elem<'g, G>,
-    y: Elem<'g, G>
+    y: Elem<'g, G>,
 }
 
 impl<'g, G: Group> GroupPoint<'g, G> {
     pub fn new<T: Into<G::Elem>>(group: &'g G, x: T, y: T) -> GroupPoint<'g, G> {
-        GroupPoint { /* group, */ x: Elem::new(x.into(), group), y: Elem::new(y.into(), group) }
+        GroupPoint {
+            /* group, */ x: Elem::new(x.into(), group),
+            y: Elem::new(y.into(), group),
+        }
     }
 }
 
 impl<'g, G: Group> From<(Elem<'g, G>, Elem<'g, G>)> for GroupPoint<'g, G> {
     fn from(value: (Elem<'g, G>, Elem<'g, G>)) -> Self {
-        GroupPoint { x: value.0, y: value.1 }
+        GroupPoint {
+            x: value.0,
+            y: value.1,
+        }
     }
 }
 
@@ -68,7 +72,7 @@ impl<'g, G: Group> PartialEq<GroupPoint<'g, G>> for GroupPoint<'g, G> {
     }
 }
 
-impl<'g, G: Group> Eq for GroupPoint<'g, G> { }
+impl<'g, G: Group> Eq for GroupPoint<'g, G> {}
 
 impl<'g, G: Group> Point for GroupPoint<'g, G> {
     type Elem = Elem<'g, G>;
@@ -79,6 +83,17 @@ impl<'g, G: Group> Point for GroupPoint<'g, G> {
 
     fn y(&self) -> &Self::Elem {
         &self.y
+    }
+}
+
+impl<'g, G: Group> Add<&GroupPoint<'g, G>> for GroupPoint<'g, G> {
+    type Output = GroupPoint<'g, G>;
+
+    fn add(self, rhs: &GroupPoint<'g, G>) -> Self::Output {
+        GroupPoint {
+            x: self.x() + rhs.x(),
+            y: self.y() + rhs.y()
+        }
     }
 }
 

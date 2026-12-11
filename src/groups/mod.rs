@@ -1,3 +1,3 @@
 pub mod cyclic;
-pub mod fp;
 pub mod ec;
+pub mod fp;

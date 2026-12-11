@@ -1,6 +1,11 @@
 use std::fmt::Display;
 
-use crate::{bn::BigNum, elem::Elem, geometry::{GroupPoint, Point}, groups::fp::FpGroup};
+use crate::{
+    bn::BigNum,
+    elem::Elem,
+    geometry::{GroupPoint, Point},
+    groups::fp::FpGroup,
+};
 
 // y^2 = x^3 + ax + b
 pub struct Weierstrass<'fp> {
@@ -13,7 +18,10 @@ impl Weierstrass<'_> {
     pub fn new<T: Into<BigNum>>(fp: &FpGroup, a: T, b: T) -> Weierstrass<'_> {
         let a = Elem::new(a.into(), fp);
         let b = Elem::new(b.into(), fp);
-        Weierstrass { a, b /*, fp */ }
+        Weierstrass {
+            a,
+            b, /*, fp */
+        }
     }
 
     pub fn contains<'fp, T: AsRef<GroupPoint<'fp, FpGroup>>>(&self, p: T) -> bool {
