@@ -1,6 +1,7 @@
 use std::{
     cmp::Ordering,
-    fmt::{Debug, Display},
+    fmt::{Debug, Display, LowerHex, UpperHex},
+    io,
     iter::{Rev, zip},
     ops::{Add, Div, Mul, Rem, Shl, Shr, Sub},
     str::FromStr,
@@ -11,6 +12,7 @@ use rand::RngExt;
 use crate::{
     bits::BitsIterator,
     maths::{Monoid, Scalar, Semigroup, group_scalar_pow},
+    random::get_random_bytes,
 };
 
 pub type Bn = BigNum;
@@ -67,6 +69,17 @@ impl BigNum {
         bn.normalize();
 
         bn
+    }
+
+    // Read from bytes with same endiannes (least significant byte first)
+    pub fn from_bytes(array: impl AsRef<[u8]>) -> BigNum {
+        BigNum::new(
+            array
+                .as_ref()
+                .chunks_exact(8)
+                .map(|c| u64::from_le_bytes(c.try_into().unwrap()))
+                .collect(),
+        )
     }
 
     pub fn is_zero(&self) -> bool {
@@ -493,6 +506,12 @@ impl Debug for BigNum {
 impl Display for BigNum {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.to_dec())
+    }
+}
+
+impl LowerHex for BigNum {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.to_hex())
     }
 }
 

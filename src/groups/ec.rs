@@ -8,16 +8,16 @@ use crate::{
     maths::{Group, Monoid, Semigroup},
 };
 
-pub struct EcGroup<'p> {
+pub struct Ec<'p> {
     param: &'p EcParam,
 }
 
-impl<'p> EcGroup<'p> {
-    pub fn new(param: &'p EcParam) -> EcGroup<'p> {
-        EcGroup { param }
+impl<'p> Ec<'p> {
+    pub fn new(param: &'p EcParam) -> Ec<'p> {
+        Ec { param }
     }
 
-    pub fn generator(&self) -> Elem<'_, EcGroup<'_>> {
+    pub fn generator(&self) -> Elem<'_, Ec<'_>> {
         Elem::new(self.param.generator(), self)
     }
 
@@ -27,7 +27,7 @@ impl<'p> EcGroup<'p> {
     }
 }
 
-impl<'p> Semigroup for EcGroup<'p> {
+impl<'p> Semigroup for Ec<'p> {
     type Elem = GroupPoint<'p, FpGroup>;
 
     // cases:
@@ -71,13 +71,13 @@ impl<'p> Semigroup for EcGroup<'p> {
 }
 
 // point at infinity (zero) is represented as (0, 0)
-impl<'p> Monoid for EcGroup<'p> {
+impl<'p> Monoid for Ec<'p> {
     fn identity(&self) -> Self::Elem {
-        GroupPoint::new(self.param.fpgroup(), 0, 0)
+        GroupPoint::new(self.param.base_field(), 0, 0)
     }
 }
 
-impl<'p> Group for EcGroup<'p> {
+impl<'p> Group for Ec<'p> {
     fn inverse(&self, _a: &Self::Elem) -> Self::Elem {
         // uncomputable complexity, EcGroup is indeed a Group but finding an element inverse requires solving DLP
         panic!("uncomputable complexity");

@@ -1,6 +1,6 @@
 use crate::{
     bits::BitsIterator,
-    maths::{Field, Group, Inv, Ring, Scalar, Semigroup},
+    maths::{Field, Group, Inv, Monoid, Ring, Scalar, Semigroup},
 };
 use std::{
     fmt::Display,
@@ -34,6 +34,12 @@ impl<'g, G: Semigroup> Elem<'g, G> {
 
     pub fn inner(&self) -> &G::Elem {
         &self.number
+    }
+}
+
+impl<'g, G: Monoid> Elem<'g, G> {
+    pub fn is_zero(&self) -> bool {
+        self.number == self.group.identity()
     }
 }
 
@@ -109,7 +115,7 @@ impl<'a, G: Semigroup> PartialEq for Elem<'a, G> {
     }
 }
 
-impl<'a, G: Semigroup> Eq for Elem<'a, G> { }
+impl<'a, G: Semigroup> Eq for Elem<'a, G> {}
 
 // & additions, sub, ....
 

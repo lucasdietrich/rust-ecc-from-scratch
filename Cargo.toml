@@ -3,6 +3,11 @@ name = "crypto"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+default = ["osrandom"]
+osrandom = []
+
 [dependencies]
 rand = "0.10.5"
+sha2 = "0.11.3"
 # thiserror = "2.0.21"

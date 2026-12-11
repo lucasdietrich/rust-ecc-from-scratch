@@ -86,16 +86,7 @@ impl<'g, G: Group> Point for GroupPoint<'g, G> {
     }
 }
 
-impl<'g, G: Group> Add<&GroupPoint<'g, G>> for GroupPoint<'g, G> {
-    type Output = GroupPoint<'g, G>;
-
-    fn add(self, rhs: &GroupPoint<'g, G>) -> Self::Output {
-        GroupPoint {
-            x: self.x() + rhs.x(),
-            y: self.y() + rhs.y()
-        }
-    }
-}
+// DO NOT implement Add<&GroupPoint<> for GroupPoint or similar as its confusing.
 
 impl<'g, G: Group> AsRef<GroupPoint<'g, G>> for GroupPoint<'g, G> {
     fn as_ref(&self) -> &GroupPoint<'g, G> {

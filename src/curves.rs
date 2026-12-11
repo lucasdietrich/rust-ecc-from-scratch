@@ -3,7 +3,7 @@ use std::{fmt::Display, str::FromStr};
 use crate::{
     bn::{BigNum, Bn},
     geometry::GroupPoint,
-    groups::{ec::EcGroup, fp::FpGroup},
+    groups::{ec::Ec, fp::FpGroup},
     weierstrass::Weierstrass,
 };
 
@@ -12,19 +12,18 @@ pub struct GeneratorNotOnCurve;
 
 pub struct EcParam {
     name: &'static str,
-    // prime: BigNum,
-    group: FpGroup,
-    a: BigNum, // curve coeff x¹
-    b: BigNum, // curve coeff x⁰
+    base_field: FpGroup,
+    a: BigNum,  // curve coeff x¹
+    b: BigNum,  // curve coeff x⁰
     gx: BigNum, // generator x
     gy: BigNum, // generator y
-    n: BigNum, // generator order
+    scalar_field: FpGroup,
 }
 
 impl Display for EcParam {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(f, "[{}]", self.name)?;
-        writeln!(f, "prime:\t{}", self.group.prime)?;
+        writeln!(f, "prime:\t{}", self.base_field.prime)?;
         writeln!(f, "a:\t{}", self.a)?;
         writeln!(f, "a:\t{}", self.b)?;
         writeln!(f, "Gx:\t{}", self.gx)?;
@@ -46,22 +45,25 @@ impl EcParam {
             .unwrap();
         let gy = Bn::from_str("0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5")
             .unwrap();
-        let n = Bn::from_str("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551").unwrap();
+        let n = Bn::from_str("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551")
+            .unwrap();
 
-        let group = FpGroup::new_unchecked(prime);
+        let base_field = FpGroup::new_unchecked(prime);
+        let scalar_field = FpGroup::new_unchecked(n);
 
         let ecparam = EcParam {
             name: "secp256r1",
-            group,
+            base_field,
             a,
             b,
             gx,
             gy,
-            n,
+            scalar_field,
         };
         debug_assert!(ecparam.check_integrity().is_ok());
         ecparam
     }
+    
     // RFC 6979, appendix A.2.5 (P-256):
     // d  = C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721
     // Ux = 60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB6
@@ -77,7 +79,7 @@ impl EcParam {
             BigNum::from_str("0x7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299")
                 .unwrap();
 
-        (d, GroupPoint::new(&self.group, ux, uy))
+        (d, GroupPoint::new(&self.base_field, ux, uy))
     }
 
     // https://std.neuromancer.sk/secg/secp521r1
@@ -93,16 +95,17 @@ impl EcParam {
             .unwrap();
         let n = Bn::from_str("0x01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409").unwrap();
 
-        let group = FpGroup::new_unchecked(prime);
+        let base_field = FpGroup::new_unchecked(prime);
+        let scalar_field = FpGroup::new_unchecked(n);
 
         let ecparam = EcParam {
             name: "secp521r1",
-            group,
+            base_field,
             a,
             b,
             gx,
             gy,
-            n,
+            scalar_field,
         };
         debug_assert!(ecparam.check_integrity().is_ok());
         ecparam
@@ -120,25 +123,31 @@ impl EcParam {
         self.name
     }
 
-    // get Fp = Z/pZ group
-    pub fn fpgroup(&self) -> &FpGroup {
-        &self.group
+    // get Fp = Z/pZ group (for x, y coords)
+    pub fn base_field(&self) -> &FpGroup {
+        &self.base_field
     }
 
     // get E(Fp)
-    pub fn ecgroup(&self) -> EcGroup<'_> {
-        EcGroup::new(self)
+    pub fn ecgroup(&self) -> Ec<'_> {
+        Ec::new(self)
     }
 
     pub fn generator(&self) -> GroupPoint<'_, FpGroup> {
-        GroupPoint::new(&self.fpgroup(), self.gx.clone(), self.gy.clone())
+        GroupPoint::new(&self.base_field(), self.gx.clone(), self.gy.clone())
     }
 
+    // get Fp = Z/nZ group (where private key live)
+    pub fn scalar_field(&self) -> &FpGroup {
+        &self.scalar_field
+    }
+
+    // group generator order such as n.G = 0
     pub fn n(&self) -> &BigNum {
-        &self.n
+        &self.scalar_field.prime
     }
 
     pub fn weierstrass(&self) -> Weierstrass<'_> {
-        Weierstrass::new(&self.group, self.a.clone(), self.b.clone())
+        Weierstrass::new(&self.base_field, self.a.clone(), self.b.clone())
     }
 }
