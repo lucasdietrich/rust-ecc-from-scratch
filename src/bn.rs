@@ -1,7 +1,6 @@
 use std::{
     cmp::Ordering,
-    fmt::{Debug, Display, LowerHex, UpperHex},
-    io,
+    fmt::{Debug, Display, LowerHex},
     iter::{Rev, zip},
     ops::{Add, Div, Mul, Rem, Shl, Shr, Sub},
     str::FromStr,
@@ -12,7 +11,6 @@ use rand::RngExt;
 use crate::{
     bits::BitsIterator,
     maths::{Monoid, Scalar, Semigroup, group_scalar_pow},
-    random::get_random_bytes,
 };
 
 pub type Bn = BigNum;

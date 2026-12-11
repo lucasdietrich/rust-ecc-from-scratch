@@ -1,4 +1,4 @@
-use std::{fmt::Display, ops::Add};
+use std::fmt::Display;
 
 use crate::{bn::BigNum, elem::Elem, maths::Group};
 

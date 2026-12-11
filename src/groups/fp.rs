@@ -1,4 +1,4 @@
-use std::{fmt::Display, io};
+use std::fmt::Display;
 
 use crate::{
     bn::{BigNum, Bn, ZMulGroup},
